@@ -283,16 +283,6 @@ void setup() {
         }
     }
 
-    // ── WiFiManager ──────────────────────────────────────────
-    g_wm.setConnectTimeout(15);
-    g_wm.setConfigPortalTimeout(120);
-    if (!g_wm.autoConnect(WIFI_AP_NAME)) {
-        Serial.println("[WiFi] 연결 실패, 재시작");
-        ESP.restart();
-    }
-    g_wifi_ok = true;
-    Serial.printf("[WiFi] Connected IP=%s\n", WiFi.localIP().toString().c_str());
-
     // ── CAN (TWAI) 초기화 ────────────────────────────────────
     twai_general_config_t g_config =
         TWAI_GENERAL_CONFIG_DEFAULT(CAN_TX_PIN, CAN_RX_PIN, TWAI_MODE_NORMAL);
@@ -303,6 +293,16 @@ void setup() {
     ESP_ERROR_CHECK(twai_driver_install(&g_config, &t_config, &f_config));
     ESP_ERROR_CHECK(twai_start());
     Serial.println("[CAN] TWAI started @ 500kbps, rx_queue=100");
+
+    // ── WiFiManager ──────────────────────────────────────────
+    g_wm.setConnectTimeout(15);
+    g_wm.setConfigPortalTimeout(120);
+    g_wifi_ok = g_wm.autoConnect(WIFI_AP_NAME);
+    if (g_wifi_ok) {
+        Serial.printf("[WiFi] Connected IP=%s\n", WiFi.localIP().toString().c_str());
+    } else {
+        Serial.println("[WiFi] 연결 실패, loop에서 재연결 시도");
+    }
 
     Serial.println("[BOOT] Ready.");
 }
