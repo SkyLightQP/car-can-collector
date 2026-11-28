@@ -60,6 +60,7 @@
 // ── CAN 핀 ──────────────────────────────────────────────────
 #define CAN_TX_PIN   GPIO_NUM_4
 #define CAN_RX_PIN   GPIO_NUM_5
+#define CAN_IDLE_SLEEP_MS  30000
 
 // ── 서버 ────────────────────────────────────────────────────
 #define HTTP_TIMEOUT_MS  6000
@@ -249,7 +250,43 @@ void http_flush() {
 
 static uint32_t g_last_flush_ms = 0;
 static uint32_t g_last_wifi_ms  = 0;
+static uint32_t g_last_can_ms   = 0;
 static bool     g_wifi_ok       = false;
+
+void sleep_until_can_activity() {
+    if (g_wifi_ok) {
+        http_flush();
+    } else if (rb_count() > 0) {
+        Serial.printf("[SLEEP] WiFi not ready, dropping %d frames\n", rb_count());
+        rb_init();
+    }
+
+    Serial.printf("[SLEEP] No CAN for %ds, entering light sleep\n", CAN_IDLE_SLEEP_MS / 1000);
+
+    WiFi.mode(WIFI_OFF);
+    g_wifi_ok = false;
+
+    esp_err_t err = twai_stop();
+    if (err != ESP_OK) Serial.printf("[CAN] twai_stop failed: %s\n", esp_err_to_name(err));
+
+    Serial.flush();
+    gpio_wakeup_enable(CAN_RX_PIN, GPIO_INTR_LOW_LEVEL);
+    esp_sleep_enable_gpio_wakeup();
+    err = esp_light_sleep_start();
+    if (err != ESP_OK) Serial.printf("[SLEEP] light sleep failed: %s\n", esp_err_to_name(err));
+
+    gpio_wakeup_disable(CAN_RX_PIN);
+    err = twai_start();
+    if (err != ESP_OK) Serial.printf("[CAN] twai_start failed: %s\n", esp_err_to_name(err));
+
+    WiFi.begin();
+
+    uint32_t now = millis();
+    g_last_can_ms   = now;
+    g_last_flush_ms = now;
+    g_last_wifi_ms  = now;
+    Serial.println("[SLEEP] Woke up");
+}
 
 // ═══════════════════════════════════════════════════════════
 //  setup / loop
@@ -304,6 +341,7 @@ void setup() {
         Serial.println("[WiFi] 연결 실패, loop에서 재연결 시도");
     }
 
+    g_last_can_ms = millis();
     Serial.println("[BOOT] Ready.");
 }
 
@@ -325,8 +363,9 @@ void loop() {
 
     // ── 2. CAN 수신 → ID 필터 → 느린신호 드롭 → 링버퍼 ─────
     twai_message_t msg;
-    if (twai_receive(&msg, 0) == ESP_OK && !msg.rtr) {
-        if (filter_is_target(msg.identifier)) {
+    if (twai_receive(&msg, 0) == ESP_OK) {
+        g_last_can_ms = now;
+        if (!msg.rtr && filter_is_target(msg.identifier)) {
 
             // 느린 신호는 30초에 1번만 통과
             if (!slow_should_drop((uint16_t)msg.identifier, now)) {
@@ -360,4 +399,6 @@ void loop() {
             g_last_flush_ms = now;
         }
     }
+
+    if (now - g_last_can_ms >= CAN_IDLE_SLEEP_MS) sleep_until_can_activity();
 }
