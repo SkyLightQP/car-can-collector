@@ -113,10 +113,10 @@ describe('TripQueryService', () => {
   });
 
   describe('getReplay', () => {
-    it('today 는 KST 자정 경계로 조회한다', async () => {
+    it('date 를 생략하면 오늘의 KST 자정 경계로 조회한다', async () => {
       useNow('2026-10-25T03:00:00Z');
       const { service, findDriverInputs } = setup();
-      await service.getReplay({ range: 'today' });
+      await service.getReplay({});
       expect(findDriverInputs).toHaveBeenCalledWith(
         new Date('2026-10-24T15:00:00.000Z'),
         new Date('2026-10-25T15:00:00.000Z')
@@ -125,13 +125,12 @@ describe('TripQueryService', () => {
 
     it('date 는 그 날의 KST 자정 경계로 조회한다', async () => {
       useNow('2026-10-25T03:00:00Z');
-      const { service, findDriverInputs, findLastSession } = setup();
+      const { service, findDriverInputs } = setup();
       await service.getReplay({ date: '2026-10-20' });
       expect(findDriverInputs).toHaveBeenCalledWith(
         new Date('2026-10-19T15:00:00.000Z'),
         new Date('2026-10-20T15:00:00.000Z')
       );
-      expect(findLastSession).not.toHaveBeenCalled();
     });
 
     it('5분을 넘는 공백에서 주행을 나누고 정확히 5분은 같은 주행으로 둔다', async () => {
@@ -142,7 +141,7 @@ describe('TripQueryService', () => {
         row('2026-10-25T00:10:00.001Z'),
         row('2026-10-25T00:10:01.300Z'),
       ]);
-      const sessions = await service.getReplay({ range: 'today' });
+      const sessions = await service.getReplay({});
       expect(sessions.map(({ startedAt, endedAt, points }) => [startedAt, endedAt, points.length])).toEqual([
         ['2026-10-25T00:00:00.000Z', '2026-10-25T00:05:00.000Z', 2],
         ['2026-10-25T00:10:00.001Z', '2026-10-25T00:10:01.300Z', 2],
@@ -159,40 +158,15 @@ describe('TripQueryService', () => {
           steeringDeg: -3.25,
         }),
       ]);
-      const [session] = await service.getReplay({ range: 'today' });
+      const [session] = await service.getReplay({});
       expect(session.points).toEqual([
         { t: Date.parse('2026-10-25T00:00:00.000Z'), speedKph: 62, accelPct: 42.3, brakeBar: 14, steeringDeg: -3.2 },
       ]);
     });
 
-    it('today 에 레코드가 없으면 빈 배열이다', async () => {
+    it('그 날에 레코드가 없으면 빈 배열이다', async () => {
       const { service } = setup();
-      await expect(service.getReplay({ range: 'today' })).resolves.toEqual([]);
-    });
-
-    it('last 는 마지막 세션 구간을 끝 포함으로 조회한다', async () => {
-      const { service, findLastSession, findDriverInputs } = setup();
-      findLastSession.mockResolvedValue({
-        startedAt: new Date('2026-10-25T00:00:00.000Z'),
-        endedAt: new Date('2026-10-25T00:04:00.000Z'),
-        distanceKm: 3,
-        maxSpeedKph: 80,
-        avgSpeedKph: 40,
-        drivingSeconds: 240,
-      });
-      findDriverInputs.mockResolvedValue([row('2026-10-25T00:00:00.000Z'), row('2026-10-25T00:04:00.000Z')]);
-      const sessions = await service.getReplay({ range: 'last' });
-      expect(findDriverInputs).toHaveBeenCalledWith(
-        new Date('2026-10-25T00:00:00.000Z'),
-        new Date('2026-10-25T00:04:00.001Z')
-      );
-      expect(sessions).toHaveLength(1);
-    });
-
-    it('last 주행이 없으면 빈 배열이고 레코드를 조회하지 않는다', async () => {
-      const { service, findDriverInputs } = setup();
-      await expect(service.getReplay({ range: 'last' })).resolves.toEqual([]);
-      expect(findDriverInputs).not.toHaveBeenCalled();
+      await expect(service.getReplay({})).resolves.toEqual([]);
     });
   });
 });

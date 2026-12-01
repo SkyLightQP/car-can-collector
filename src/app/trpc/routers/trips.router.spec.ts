@@ -122,10 +122,16 @@ describe('trips router', () => {
   });
 
   describe('replay', () => {
-    it('범위를 그대로 전달한다', async () => {
+    it('입력 없이 호출하면 빈 입력으로 전달한다', async () => {
       const { caller, getReplay } = setup();
-      await caller.replay({ range: 'today' });
-      expect(getReplay).toHaveBeenCalledWith({ range: 'today' });
+      await caller.replay();
+      expect(getReplay).toHaveBeenCalledWith({});
+    });
+
+    it('없어진 range 는 버리고 빈 입력으로 전달한다', async () => {
+      const { caller, getReplay } = setup();
+      await caller.replay({ range: 'last' } as never);
+      expect(getReplay).toHaveBeenCalledWith({});
     });
 
     it('날짜를 그대로 전달한다', async () => {
@@ -143,12 +149,6 @@ describe('trips router', () => {
       }
     );
 
-    it.each([{ range: 'week' }, {}])('잘못된 입력 %p 는 BAD_REQUEST 로 거절한다', async (input) => {
-      const { caller, getReplay } = setup();
-      await expect(caller.replay(input as never)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-      expect(getReplay).not.toHaveBeenCalled();
-    });
-
     it('출력의 t 가 정수가 아니면 INTERNAL_SERVER_ERROR 로 실패한다', async () => {
       const { caller, getReplay } = setup();
       getReplay.mockResolvedValue([
@@ -158,7 +158,7 @@ describe('trips router', () => {
           points: [{ t: 1.5, speedKph: 0, accelPct: 0, brakeBar: 0, steeringDeg: 0 }],
         },
       ]);
-      await expect(caller.replay({ range: 'last' })).rejects.toMatchObject({ code: 'INTERNAL_SERVER_ERROR' });
+      await expect(caller.replay({})).rejects.toMatchObject({ code: 'INTERNAL_SERVER_ERROR' });
     });
   });
 });

@@ -69,21 +69,8 @@ export class TripQueryService implements TripQueries {
     };
   }
 
-  async getReplay(input: DriveReplayInput): Promise<DriveReplay> {
-    if ('date' in input) return this.getDayReplay(KstDate.from(input.date));
-    if (input.range === 'today') return this.getDayReplay(KstDate.today(new Date()));
-
-    const session = await this.canRecordRepository.findLastSession();
-    if (!session) return [];
-
-    const rows = await this.canRecordRepository.findDriverInputs(
-      session.startedAt,
-      new Date(session.endedAt.getTime() + 1)
-    );
-    return splitIntoReplaySessions(rows);
-  }
-
-  private async getDayReplay(day: KstDate): Promise<DriveReplay> {
+  async getReplay({ date }: DriveReplayInput): Promise<DriveReplay> {
+    const day = date ? KstDate.from(date) : KstDate.today(new Date());
     const rows = await this.canRecordRepository.findDriverInputs(day.startsAt, day.addDays(1).startsAt);
     return splitIntoReplaySessions(rows);
   }

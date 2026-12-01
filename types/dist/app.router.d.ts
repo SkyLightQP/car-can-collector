@@ -97,10 +97,8 @@ export declare function createAppRouter(deps: AppRouterDeps): import("@trpc/serv
         }>;
         replay: import("@trpc/server").TRPCQueryProcedure<{
             input: {
-                range: "last" | "today";
-            } | {
-                date: string;
-            };
+                date?: string | undefined;
+            } | undefined;
             output: {
                 startedAt: string;
                 endedAt: string;

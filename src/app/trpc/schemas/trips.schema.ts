@@ -57,11 +57,11 @@ export const weeklyTripsSchema = z.array(
 export type WeeklyTrips = z.infer<typeof weeklyTripsSchema>;
 export type WeeklyTrip = WeeklyTrips[number];
 
-export const driveReplayRangeInputSchema = z.object({
-  range: z.enum(['last', 'today']),
-});
-
-export const driveReplayInputSchema = z.union([driveReplayRangeInputSchema, z.object({ date: supportedDate })]);
+export const driveReplayInputSchema = z
+  .object({
+    date: supportedDate.optional(),
+  })
+  .prefault({});
 export type DriveReplayInput = z.infer<typeof driveReplayInputSchema>;
 
 export const driveReplaySchema = z.array(

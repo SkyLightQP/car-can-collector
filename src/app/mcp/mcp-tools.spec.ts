@@ -96,12 +96,22 @@ describe('registerReadOnlyTools', () => {
       },
     ]);
 
-    const result = await client.callTool({ name: 'get_drive_session_summaries', arguments: { range: 'last' } });
+    const result = await client.callTool({
+      name: 'get_drive_session_summaries',
+      arguments: { date: '2026-10-20' },
+    });
     const text = textOf(result);
 
-    expect(deps.trips.getReplay).toHaveBeenCalledWith({ range: 'last' });
+    expect(deps.trips.getReplay).toHaveBeenCalledWith({ date: '2026-10-20' });
     expect(text).not.toContain('points');
     expect(text).toContain('hardAccelCount');
+  });
+
+  it('get_drive_session_summaries 는 인자 없이 호출하면 빈 입력으로 조회한다', async () => {
+    const result = await client.callTool({ name: 'get_drive_session_summaries' });
+
+    expect(result.isError).toBeFalsy();
+    expect(deps.trips.getReplay).toHaveBeenCalledWith({});
   });
 
   it('서비스가 실패하면 내부 오류 메시지 대신 일반 안내 문구로 isError 결과를 돌려주고 로그를 남긴다', async () => {

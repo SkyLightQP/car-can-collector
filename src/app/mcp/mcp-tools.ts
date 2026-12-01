@@ -6,11 +6,7 @@ import type { VehicleQueries } from '@app/trpc/routers/vehicle.router';
 import type { TripQueries } from '@app/trpc/routers/trips.router';
 import type { MaintenanceOperations } from '@app/trpc/routers/maintenance.router';
 import { batteryHistoryInputSchema } from '@app/trpc/schemas/vehicle.schema';
-import {
-  dailyTripsInputSchema,
-  driveReplayRangeInputSchema,
-  weeklyTripsInputSchema,
-} from '@app/trpc/schemas/trips.schema';
+import { dailyTripsInputSchema, driveReplayInputSchema, weeklyTripsInputSchema } from '@app/trpc/schemas/trips.schema';
 
 export interface McpToolDeps {
   vehicle: VehicleQueries;
@@ -96,8 +92,8 @@ export function registerReadOnlyTools(server: McpServer, deps: McpToolDeps): voi
     'get_drive_session_summaries',
     {
       description:
-        '마지막 주행(last) 또는 오늘(today, KST)의 주행 세션별 요약을 조회한다. 거리(km), 평균/최고 속도(km/h), 급가속/급제동 횟수, 최대 브레이크 압력(bar), 최대 가속 페달(%)을 돌려준다.',
-      inputSchema: driveReplayRangeInputSchema,
+        'date(KST YYYY-MM-DD) 하루의 주행 세션별 요약을 조회한다. date 를 생략하면 오늘(KST)이다. 거리(km), 평균/최고 속도(km/h), 급가속/급제동 횟수, 최대 브레이크 압력(bar), 최대 가속 페달(%)을 돌려준다.',
+      inputSchema: driveReplayInputSchema,
       annotations: READ_ONLY,
     },
     (input) => runQuery('get_drive_session_summaries', async () => summarizeDriveSessions(await trips.getReplay(input)))
