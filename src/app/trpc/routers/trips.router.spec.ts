@@ -128,6 +128,21 @@ describe('trips router', () => {
       expect(getReplay).toHaveBeenCalledWith({ range: 'today' });
     });
 
+    it('날짜를 그대로 전달한다', async () => {
+      const { caller, getReplay } = setup();
+      await caller.replay({ date: '2026-10-20' });
+      expect(getReplay).toHaveBeenCalledWith({ date: '2026-10-20' });
+    });
+
+    it.each(['2026-10-2', '2026-02-30', '1999-12-31', '2026-10-20T00:00:00Z'])(
+      '잘못된 날짜 %p 는 BAD_REQUEST 로 거절한다',
+      async (date) => {
+        const { caller, getReplay } = setup();
+        await expect(caller.replay({ date })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+        expect(getReplay).not.toHaveBeenCalled();
+      }
+    );
+
     it.each([{ range: 'week' }, {}])('잘못된 입력 %p 는 BAD_REQUEST 로 거절한다', async (input) => {
       const { caller, getReplay } = setup();
       await expect(caller.replay(input as never)).rejects.toMatchObject({ code: 'BAD_REQUEST' });

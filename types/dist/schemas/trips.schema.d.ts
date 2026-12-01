@@ -35,12 +35,20 @@ export declare const weeklyTripsSchema: z.ZodArray<z.ZodObject<{
 }, z.core.$strip>>;
 export type WeeklyTrips = z.infer<typeof weeklyTripsSchema>;
 export type WeeklyTrip = WeeklyTrips[number];
-export declare const driveReplayInputSchema: z.ZodObject<{
+export declare const driveReplayRangeInputSchema: z.ZodObject<{
     range: z.ZodEnum<{
         last: "last";
         today: "today";
     }>;
 }, z.core.$strip>;
+export declare const driveReplayInputSchema: z.ZodUnion<readonly [z.ZodObject<{
+    range: z.ZodEnum<{
+        last: "last";
+        today: "today";
+    }>;
+}, z.core.$strip>, z.ZodObject<{
+    date: z.ZodISODate;
+}, z.core.$strip>]>;
 export type DriveReplayInput = z.infer<typeof driveReplayInputSchema>;
 export declare const driveReplaySchema: z.ZodArray<z.ZodObject<{
     startedAt: z.ZodISODateTime;

@@ -52,6 +52,8 @@ export declare function createTripsRouter(queries: TripQueries): import("@trpc/s
     replay: import("@trpc/server").TRPCQueryProcedure<{
         input: {
             range: "last" | "today";
+        } | {
+            date: string;
         };
         output: {
             startedAt: string;

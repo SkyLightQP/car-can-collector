@@ -123,6 +123,17 @@ describe('TripQueryService', () => {
       );
     });
 
+    it('date 는 그 날의 KST 자정 경계로 조회한다', async () => {
+      useNow('2026-10-25T03:00:00Z');
+      const { service, findDriverInputs, findLastSession } = setup();
+      await service.getReplay({ date: '2026-10-20' });
+      expect(findDriverInputs).toHaveBeenCalledWith(
+        new Date('2026-10-19T15:00:00.000Z'),
+        new Date('2026-10-20T15:00:00.000Z')
+      );
+      expect(findLastSession).not.toHaveBeenCalled();
+    });
+
     it('5분을 넘는 공백에서 주행을 나누고 정확히 5분은 같은 주행으로 둔다', async () => {
       const { service, findDriverInputs } = setup();
       findDriverInputs.mockResolvedValue([
