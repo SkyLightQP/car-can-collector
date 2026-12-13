@@ -1,5 +1,5 @@
 import { createCallerFactory } from '../trpc';
-import type { LastTrip } from '@app/trpc';
+import type { FuelEconomySummary, LastTrip } from '@app/trpc';
 import { createTripsRouter, type TripQueries } from './trips.router';
 
 const user = { id: 'user-1', email: 'me@example.com', name: '나' };
@@ -13,14 +13,23 @@ const lastTrip: LastTrip = {
   durationMinutes: 60,
 };
 
+const fuelEconomy: FuelEconomySummary = {
+  from: '2026-12-01',
+  to: '2026-12-03',
+  distanceKm: 100,
+  fuelUsedL: 6.06,
+  fuelEconomyKmPerL: 16.5,
+};
+
 function setup() {
   const getDaily = jest.fn().mockResolvedValue([]);
   const getLast = jest.fn().mockResolvedValue(lastTrip);
   const getWeekly = jest.fn().mockResolvedValue([]);
   const getReplay = jest.fn().mockResolvedValue([]);
-  const queries: TripQueries = { getDaily, getLast, getWeekly, getReplay };
+  const getFuelEconomy = jest.fn().mockResolvedValue(fuelEconomy);
+  const queries: TripQueries = { getDaily, getLast, getWeekly, getReplay, getFuelEconomy };
   const caller = createCallerFactory(createTripsRouter(queries))({ user });
-  return { caller, getDaily, getLast, getWeekly, getReplay };
+  return { caller, getDaily, getLast, getWeekly, getReplay, getFuelEconomy };
 }
 
 describe('trips router', () => {
@@ -81,6 +90,22 @@ describe('trips router', () => {
         expect(getDaily).not.toHaveBeenCalled();
       }
     );
+  });
+
+  describe('fuelEconomy', () => {
+    it('기간을 그대로 전달하고 기간 연비를 반환한다', async () => {
+      const { caller, getFuelEconomy } = setup();
+      await expect(caller.fuelEconomy({ from: '2026-12-01', to: '2026-12-03' })).resolves.toEqual(fuelEconomy);
+      expect(getFuelEconomy).toHaveBeenCalledWith({ from: '2026-12-01', to: '2026-12-03' });
+    });
+
+    it('93일은 BAD_REQUEST 로 거절한다', async () => {
+      const { caller, getFuelEconomy } = setup();
+      await expect(caller.fuelEconomy({ from: '2026-01-01', to: '2026-04-03' })).rejects.toMatchObject({
+        code: 'BAD_REQUEST',
+      });
+      expect(getFuelEconomy).not.toHaveBeenCalled();
+    });
   });
 
   describe('last', () => {

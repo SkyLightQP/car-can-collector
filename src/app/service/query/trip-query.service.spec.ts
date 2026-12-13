@@ -1,13 +1,39 @@
 import type { CanRecordRepository, DriverInputRow } from '@infrastructure/repository/can-record.repository';
+import type { FuelEconomySample } from '@app/domain/trip/fuel-economy';
 import { TripQueryService } from './trip-query.service';
 
 function setup() {
   const aggregateDriving = jest.fn().mockResolvedValue([]);
   const findLastSession = jest.fn().mockResolvedValue(null);
   const findDriverInputs = jest.fn().mockResolvedValue([]);
-  const repository = { aggregateDriving, findLastSession, findDriverInputs } as unknown as CanRecordRepository;
-  return { service: new TripQueryService(repository), aggregateDriving, findLastSession, findDriverInputs };
+  const findFuelEconomySamples = jest.fn().mockResolvedValue([]);
+  const repository = {
+    aggregateDriving,
+    findLastSession,
+    findDriverInputs,
+    findFuelEconomySamples,
+  } as unknown as CanRecordRepository;
+  return {
+    service: new TripQueryService(repository),
+    aggregateDriving,
+    findLastSession,
+    findDriverInputs,
+    findFuelEconomySamples,
+  };
 }
+
+function fuelSample(iso: string, odometerKm: number, avgKmPerL: number): FuelEconomySample {
+  return { deviceId: 'car-a', time: new Date(iso), odometerKm, avgKmPerL };
+}
+
+const fuelSamples = [
+  fuelSample('2026-12-01T09:00:00+09:00', 1000, 15.0),
+  fuelSample('2026-12-01T10:00:00+09:00', 1050, 15.2),
+  fuelSample('2026-12-02T22:00:00+09:00', 1050, 3.0),
+  fuelSample('2026-12-02T23:00:00+09:00', 1110, 15.0),
+  fuelSample('2026-12-02T23:50:00+09:00', 1130, 16.0),
+  fuelSample('2026-12-03T00:10:00+09:00', 1150, 16.5),
+];
 
 function row(iso: string, overrides: Partial<DriverInputRow> = {}): DriverInputRow {
   return { time: new Date(iso), speedKph: 30, accelPct: 10, brakeBar: 0, steeringDeg: 0, ...overrides };
@@ -36,9 +62,33 @@ describe('TripQueryService', () => {
       ]);
 
       await expect(service.getDaily({ from: '2026-09-01', to: '2026-09-03' })).resolves.toEqual([
-        { date: '2026-09-01', distanceKm: 0, avgSpeedKph: 0, maxSpeedKph: 0, drivingMinutes: 0 },
-        { date: '2026-09-02', distanceKm: 42.3, avgSpeedKph: 51.2, maxSpeedKph: 92, drivingMinutes: 67 },
-        { date: '2026-09-03', distanceKm: 0, avgSpeedKph: 0, maxSpeedKph: 0, drivingMinutes: 0 },
+        {
+          date: '2026-09-01',
+          distanceKm: 0,
+          avgSpeedKph: 0,
+          maxSpeedKph: 0,
+          drivingMinutes: 0,
+          fuelEconomyKmPerL: undefined,
+          fuelUsedL: undefined,
+        },
+        {
+          date: '2026-09-02',
+          distanceKm: 42.3,
+          avgSpeedKph: 51.2,
+          maxSpeedKph: 92,
+          drivingMinutes: 67,
+          fuelEconomyKmPerL: undefined,
+          fuelUsedL: undefined,
+        },
+        {
+          date: '2026-09-03',
+          distanceKm: 0,
+          avgSpeedKph: 0,
+          maxSpeedKph: 0,
+          drivingMinutes: 0,
+          fuelEconomyKmPerL: undefined,
+          fuelUsedL: undefined,
+        },
       ]);
       expect(aggregateDriving).toHaveBeenCalledWith(
         new Date('2026-08-31T15:00:00.000Z'),
@@ -54,6 +104,58 @@ describe('TripQueryService', () => {
       ]);
       const [day] = await service.getDaily({ from: '2026-09-01', to: '2026-09-01' });
       expect(day.avgSpeedKph).toBe(67.6);
+    });
+
+    it('연비 표본은 조회 기간 그대로 요청하고 리셋 기준점은 저장소가 찾는다', async () => {
+      const { service, findFuelEconomySamples } = setup();
+      await service.getDaily({ from: '2026-09-01', to: '2026-09-03' });
+      expect(findFuelEconomySamples).toHaveBeenCalledWith(
+        new Date('2026-08-31T15:00:00.000Z'),
+        new Date('2026-09-03T15:00:00.000Z')
+      );
+    });
+
+    it('일별 항목에 그날 연비와 사용 연료를 붙인다', async () => {
+      const { service, findFuelEconomySamples } = setup();
+      findFuelEconomySamples.mockResolvedValue(fuelSamples);
+
+      const days = await service.getDaily({ from: '2026-12-02', to: '2026-12-03' });
+
+      expect(days.map(({ date, fuelEconomyKmPerL, fuelUsedL }) => ({ date, fuelEconomyKmPerL, fuelUsedL }))).toEqual([
+        { date: '2026-12-02', fuelEconomyKmPerL: 16, fuelUsedL: 5 },
+        { date: '2026-12-03', fuelEconomyKmPerL: 18.9, fuelUsedL: 1.06 },
+      ]);
+    });
+  });
+
+  describe('getFuelEconomy', () => {
+    it('getFuelEconomy 는 기간 합산 연비를 돌려준다', async () => {
+      const { service, findFuelEconomySamples } = setup();
+      findFuelEconomySamples.mockResolvedValue(fuelSamples);
+
+      await expect(service.getFuelEconomy({ from: '2026-12-01', to: '2026-12-03' })).resolves.toEqual({
+        from: '2026-12-01',
+        to: '2026-12-03',
+        distanceKm: 100,
+        fuelUsedL: 6.06,
+        fuelEconomyKmPerL: 16.5,
+      });
+      expect(findFuelEconomySamples).toHaveBeenCalledWith(
+        new Date('2026-11-30T15:00:00.000Z'),
+        new Date('2026-12-03T15:00:00.000Z')
+      );
+    });
+
+    it('getFuelEconomy 는 계산할 수 없으면 연료와 연비를 비워 둔다', async () => {
+      const { service } = setup();
+
+      await expect(service.getFuelEconomy({ from: '2026-12-01', to: '2026-12-03' })).resolves.toEqual({
+        from: '2026-12-01',
+        to: '2026-12-03',
+        distanceKm: 0,
+        fuelUsedL: undefined,
+        fuelEconomyKmPerL: undefined,
+      });
     });
   });
 

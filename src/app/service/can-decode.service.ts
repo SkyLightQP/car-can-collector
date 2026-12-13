@@ -24,6 +24,8 @@ const TPMS_NO_SENSOR = 0xff;
 
 const BRAKE_ACT_PRESSED = 2;
 
+const AVG_FUEL_ECONOMY_NOT_CALCULATED = 0x3ff;
+
 interface DeviceState {
   odometerKm: number;
   vehicleSpeedKph: number;
@@ -44,6 +46,7 @@ interface DeviceState {
   brakePressureBar: number;
   brakeActive: boolean;
   batteryVoltageV: number;
+  avgFuelEconomyKmPerL: number | null;
 }
 
 const DEFAULT_STATE: DeviceState = {
@@ -66,6 +69,7 @@ const DEFAULT_STATE: DeviceState = {
   brakePressureBar: 0,
   brakeActive: false,
   batteryVoltageV: 0,
+  avgFuelEconomyKmPerL: null,
 };
 
 const STATE_EXPIRY_MS = 5 * 60 * 1000;
@@ -129,6 +133,7 @@ export class CanDecodeService implements OnModuleInit {
       brakePressureBar: record.brakePressureBar,
       brakeActive: record.brakeActive,
       batteryVoltageV: record.batteryVoltageV,
+      avgFuelEconomyKmPerL: record.avgFuelEconomyKmPerL,
     };
   }
 
@@ -207,8 +212,9 @@ export class CanDecodeService implements OnModuleInit {
         state.clusterSpeedKph = this.decodeSignal(data, 8, 9, false, 0.5, 0);
         return true;
 
-      case 0x50c: // CLU13 — 드라이브 모드
+      case 0x50c:
         state.driveMode = DRIVE_MODE[this.decodeSignal(data, 16, 2, false, 1.0, 0)] ?? 'Unknown';
+        state.avgFuelEconomyKmPerL = this.#toKmPerL(this.#extractLE(data, 6, 10));
         return true;
 
       case 0x545: // EMS14 — 배터리 전압
@@ -252,6 +258,10 @@ export class CanDecodeService implements OnModuleInit {
 
   #toPsi(raw: number): number | null {
     return raw === TPMS_NO_SENSOR ? null : raw;
+  }
+
+  #toKmPerL(raw: number): number | null {
+    return raw === 0 || raw === AVG_FUEL_ECONOMY_NOT_CALCULATED ? null : raw * 0.1;
   }
 
   #extractLE(data: Buffer, startBit: number, length: number): number {

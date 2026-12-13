@@ -11,7 +11,7 @@ function setup() {
   const listOAuthConnections = jest.fn().mockResolvedValue([]);
   const appRouter = createAppRouter({
     vehicle: { getStatus, getBatteryHistory: jest.fn() },
-    trips: { getDaily: jest.fn(), getLast, getWeekly: jest.fn(), getReplay: jest.fn() },
+    trips: { getDaily: jest.fn(), getLast, getWeekly: jest.fn(), getReplay: jest.fn(), getFuelEconomy: jest.fn() },
     maintenance: {
       getAlerts: jest.fn(),
       listRecords,

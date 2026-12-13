@@ -1,9 +1,10 @@
-import { type DailyTrips, type DailyTripsInput, type DriveReplay, type DriveReplayInput, type LastTrip, type WeeklyTrips, type WeeklyTripsInput } from '../schemas/trips.schema';
+import { type DailyTrips, type DailyTripsInput, type DriveReplay, type DriveReplayInput, type FuelEconomyInput, type FuelEconomySummary, type LastTrip, type WeeklyTrips, type WeeklyTripsInput } from '../schemas/trips.schema';
 export interface TripQueries {
     getDaily(input: DailyTripsInput): Promise<DailyTrips>;
     getLast(): Promise<LastTrip | null>;
     getWeekly(input: WeeklyTripsInput): Promise<WeeklyTrips>;
     getReplay(input: DriveReplayInput): Promise<DriveReplay>;
+    getFuelEconomy(input: FuelEconomyInput): Promise<FuelEconomySummary>;
 }
 export declare function createTripsRouter(queries: TripQueries): import("@trpc/server").TRPCBuiltRouter<{
     ctx: import("../trpc").Context;
@@ -22,6 +23,8 @@ export declare function createTripsRouter(queries: TripQueries): import("@trpc/s
             avgSpeedKph: number;
             maxSpeedKph: number;
             drivingMinutes: number;
+            fuelEconomyKmPerL?: number | undefined;
+            fuelUsedL?: number | undefined;
         }[];
         meta: object;
     }>;
@@ -64,6 +67,20 @@ export declare function createTripsRouter(queries: TripQueries): import("@trpc/s
                 steeringDeg: number;
             }[];
         }[];
+        meta: object;
+    }>;
+    fuelEconomy: import("@trpc/server").TRPCQueryProcedure<{
+        input: {
+            from: string;
+            to: string;
+        };
+        output: {
+            from: string;
+            to: string;
+            distanceKm: number;
+            fuelUsedL?: number | undefined;
+            fuelEconomyKmPerL?: number | undefined;
+        };
         meta: object;
     }>;
 }>>;

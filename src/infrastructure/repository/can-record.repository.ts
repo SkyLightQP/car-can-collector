@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CanRecord } from '@app/domain/can/can-record';
+import { type FuelEconomySample, RESET_AVG_RATIO } from '@app/domain/trip/fuel-economy';
 import { CanRecordEntity } from '@infrastructure/database/entities/can-record.entity';
 
 export interface DailyVoltageRow {
@@ -184,6 +185,75 @@ export class CanRecordRepository {
       ORDER BY time
       `,
       [from, to]
+    );
+  }
+
+  async findFuelEconomySamples(from: Date, to: Date): Promise<FuelEconomySample[]> {
+    return this.repo.query<FuelEconomySample[]>(
+      `
+      WITH devices AS (
+        SELECT DISTINCT device_id
+        FROM can_record
+        WHERE time >= $1::timestamptz
+          AND time < $2::timestamptz
+      ),
+      windows AS (
+        SELECT devices.device_id,
+               COALESCE(last_reset.previous_time, last_sample.time, $1::timestamptz) AS starts_at
+        FROM devices
+        LEFT JOIN LATERAL (
+          SELECT previous_time
+          FROM (
+            SELECT time,
+                   avg_fuel_economy_kmpl,
+                   LEAD(time) OVER newest_first                  AS previous_time,
+                   LEAD(avg_fuel_economy_kmpl) OVER newest_first AS previous_avg_fuel_economy_kmpl
+            FROM can_record
+            WHERE device_id = devices.device_id
+              AND time < $1::timestamptz
+              AND avg_fuel_economy_kmpl IS NOT NULL
+              AND odometer_km > 0
+            WINDOW newest_first AS (ORDER BY time DESC)
+          ) backward
+          WHERE avg_fuel_economy_kmpl < previous_avg_fuel_economy_kmpl * $3
+          LIMIT 1
+        ) last_reset ON true
+        LEFT JOIN LATERAL (
+          SELECT time
+          FROM can_record
+          WHERE device_id = devices.device_id
+            AND time < $1::timestamptz
+            AND avg_fuel_economy_kmpl IS NOT NULL
+            AND odometer_km > 0
+          ORDER BY time DESC
+          LIMIT 1
+        ) last_sample ON true
+      ),
+      measured AS (
+        SELECT can_record.device_id,
+               can_record.time,
+               can_record.odometer_km,
+               can_record.avg_fuel_economy_kmpl,
+               LAG(can_record.odometer_km) OVER by_device           AS previous_odometer_km,
+               LAG(can_record.avg_fuel_economy_kmpl) OVER by_device AS previous_avg_fuel_economy_kmpl
+        FROM can_record
+        JOIN windows ON windows.device_id = can_record.device_id
+        WHERE can_record.time >= windows.starts_at
+          AND can_record.time < $2::timestamptz
+          AND can_record.avg_fuel_economy_kmpl IS NOT NULL
+          AND can_record.odometer_km > 0
+        WINDOW by_device AS (PARTITION BY can_record.device_id ORDER BY can_record.time)
+      )
+      SELECT device_id                     AS "deviceId",
+             time,
+             odometer_km::float8           AS "odometerKm",
+             avg_fuel_economy_kmpl::float8 AS "avgKmPerL"
+      FROM measured
+      WHERE odometer_km IS DISTINCT FROM previous_odometer_km
+         OR avg_fuel_economy_kmpl IS DISTINCT FROM previous_avg_fuel_economy_kmpl
+      ORDER BY device_id, time
+      `,
+      [from, to, RESET_AVG_RATIO]
     );
   }
 }
