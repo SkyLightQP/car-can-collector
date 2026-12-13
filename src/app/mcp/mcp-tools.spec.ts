@@ -10,6 +10,7 @@ const TOOL_NAMES = [
   'get_last_trip',
   'get_weekly_trips',
   'get_drive_session_summaries',
+  'get_fuel_economy',
   'get_maintenance_alerts',
   'list_maintenance_records',
   'list_maintenance_schedules',
@@ -51,7 +52,7 @@ describe('registerReadOnlyTools', () => {
     await client.connect(clientSide);
   });
 
-  it('읽기 전용 도구 9개를 등록한다', async () => {
+  it('읽기 전용 도구 10개를 등록한다', async () => {
     const tools = (await client.listTools()).tools;
 
     expect(tools.map((t) => t.name).sort()).toEqual([...TOOL_NAMES].sort());
@@ -75,6 +76,25 @@ describe('registerReadOnlyTools', () => {
     expect(reversed.isError).toBe(true);
     expect(deps.vehicle.getBatteryHistory).not.toHaveBeenCalled();
     expect(deps.trips.getDaily).not.toHaveBeenCalled();
+  });
+
+  it('get_fuel_economy 는 기간을 넘겨 기간 연비를 JSON 텍스트로 돌려준다', async () => {
+    const fuelEconomy = {
+      from: '2026-12-01',
+      to: '2026-12-03',
+      distanceKm: 100,
+      fuelUsedL: 6.06,
+      fuelEconomyKmPerL: 16.5,
+    };
+    deps.trips.getFuelEconomy.mockResolvedValue(fuelEconomy);
+
+    const result = await client.callTool({
+      name: 'get_fuel_economy',
+      arguments: { from: '2026-12-01', to: '2026-12-03' },
+    });
+
+    expect(deps.trips.getFuelEconomy).toHaveBeenCalledWith({ from: '2026-12-01', to: '2026-12-03' });
+    expect(JSON.parse(textOf(result))).toEqual(fuelEconomy);
   });
 
   it('get_vehicle_status 는 데이터가 없으면 null 텍스트를 돌려준다', async () => {

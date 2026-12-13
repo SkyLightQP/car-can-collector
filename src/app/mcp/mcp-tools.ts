@@ -6,7 +6,12 @@ import type { VehicleQueries } from '@app/trpc/routers/vehicle.router';
 import type { TripQueries } from '@app/trpc/routers/trips.router';
 import type { MaintenanceOperations } from '@app/trpc/routers/maintenance.router';
 import { batteryHistoryInputSchema } from '@app/trpc/schemas/vehicle.schema';
-import { dailyTripsInputSchema, driveReplayInputSchema, weeklyTripsInputSchema } from '@app/trpc/schemas/trips.schema';
+import {
+  dailyTripsInputSchema,
+  driveReplayInputSchema,
+  fuelEconomyInputSchema,
+  weeklyTripsInputSchema,
+} from '@app/trpc/schemas/trips.schema';
 
 export interface McpToolDeps {
   vehicle: VehicleQueries;
@@ -59,11 +64,22 @@ export function registerReadOnlyTools(server: McpServer, deps: McpToolDeps): voi
     'get_daily_trips',
     {
       description:
-        'from 부터 to 까지(KST 날짜 YYYY-MM-DD, 최대 92일)의 일별 주행 요약을 조회한다. 거리(km), 평균/최고 속도(km/h), 주행 시간(분)을 돌려준다.',
+        'from 부터 to 까지(KST 날짜 YYYY-MM-DD, 최대 92일)의 일별 주행 요약을 조회한다. 거리(km), 평균/최고 속도(km/h), 주행 시간(분)을 돌려준다. 연비(km/L)와 사용 연료(L)는 계기판 평균연비 기반 추정치이며 계산할 수 없으면 null 이다.',
       inputSchema: dailyTripsInputSchema,
       annotations: READ_ONLY,
     },
     (input) => runQuery('get_daily_trips', () => trips.getDaily(input))
+  );
+
+  server.registerTool(
+    'get_fuel_economy',
+    {
+      description:
+        'from 부터 to 까지(KST 날짜 YYYY-MM-DD, 최대 92일)의 합산 연비를 조회한다. 연비 계산에 쓰인 거리(km), 사용 연료(L), 연비(km/L)를 돌려준다. 계기판 평균연비 기반 추정치이며 계산할 수 없으면 null 이다.',
+      inputSchema: fuelEconomyInputSchema,
+      annotations: READ_ONLY,
+    },
+    (input) => runQuery('get_fuel_economy', () => trips.getFuelEconomy(input))
   );
 
   server.registerTool(
