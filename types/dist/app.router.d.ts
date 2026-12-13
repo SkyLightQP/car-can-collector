@@ -68,6 +68,8 @@ export declare function createAppRouter(deps: AppRouterDeps): import("@trpc/serv
                 avgSpeedKph: number;
                 maxSpeedKph: number;
                 drivingMinutes: number;
+                fuelEconomyKmPerL: number | null;
+                fuelUsedL: number | null;
             }[];
             meta: object;
         }>;
@@ -110,6 +112,20 @@ export declare function createAppRouter(deps: AppRouterDeps): import("@trpc/serv
                     steeringDeg: number;
                 }[];
             }[];
+            meta: object;
+        }>;
+        fuelEconomy: import("@trpc/server").TRPCQueryProcedure<{
+            input: {
+                from: string;
+                to: string;
+            };
+            output: {
+                from: string;
+                to: string;
+                distanceKm: number;
+                fuelUsedL: number | null;
+                fuelEconomyKmPerL: number | null;
+            };
             meta: object;
         }>;
     }>>;
