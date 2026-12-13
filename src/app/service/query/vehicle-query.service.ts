@@ -3,6 +3,7 @@ import { CanRecordRepository, type DailyVoltageRow } from '@infrastructure/repos
 import type { VehicleQueries } from '@app/trpc/routers/vehicle.router';
 import type { BatteryHistory, BatteryHistoryInput, VehicleStatus } from '@app/trpc/schemas/vehicle.schema';
 import { KstDate } from '@app/domain/time/kst-date';
+import { roundTo } from '@app/domain/number/round-to';
 
 @Injectable()
 export class VehicleQueryService implements VehicleQueries {
@@ -43,9 +44,4 @@ export class VehicleQueryService implements VehicleQueries {
 function attachDailyVoltage(days: KstDate[], rows: DailyVoltageRow[]): { day: KstDate; voltageV: number | null }[] {
   const voltageByDate = new Map(rows.map((row) => [row.date, row.voltageV]));
   return days.map((day) => ({ day, voltageV: voltageByDate.get(day.value) ?? null }));
-}
-
-function roundTo(value: number, fractionDigits: number): number {
-  const scale = 10 ** fractionDigits;
-  return Math.round(value * scale) / scale;
 }
