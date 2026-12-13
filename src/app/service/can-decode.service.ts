@@ -212,7 +212,7 @@ export class CanDecodeService implements OnModuleInit {
         state.clusterSpeedKph = this.decodeSignal(data, 8, 9, false, 0.5, 0);
         return true;
 
-      case 0x50c: // CLU13 — 드라이브 모드
+      case 0x50c:
         state.driveMode = DRIVE_MODE[this.decodeSignal(data, 16, 2, false, 1.0, 0)] ?? 'Unknown';
         state.avgFuelEconomyKmPerL = this.#toKmPerL(this.#extractLE(data, 6, 10));
         return true;
