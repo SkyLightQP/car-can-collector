@@ -23,8 +23,8 @@ export declare function createTripsRouter(queries: TripQueries): import("@trpc/s
             avgSpeedKph: number;
             maxSpeedKph: number;
             drivingMinutes: number;
-            fuelEconomyKmPerL: number | null;
-            fuelUsedL: number | null;
+            fuelEconomyKmPerL?: number | undefined;
+            fuelUsedL?: number | undefined;
         }[];
         meta: object;
     }>;
@@ -78,8 +78,8 @@ export declare function createTripsRouter(queries: TripQueries): import("@trpc/s
             from: string;
             to: string;
             distanceKm: number;
-            fuelUsedL: number | null;
-            fuelEconomyKmPerL: number | null;
+            fuelUsedL?: number | undefined;
+            fuelEconomyKmPerL?: number | undefined;
         };
         meta: object;
     }>;

@@ -11,8 +11,8 @@ export declare const dailyTripsSchema: z.ZodArray<z.ZodObject<{
     avgSpeedKph: z.ZodNumber;
     maxSpeedKph: z.ZodNumber;
     drivingMinutes: z.ZodInt;
-    fuelEconomyKmPerL: z.ZodNullable<z.ZodNumber>;
-    fuelUsedL: z.ZodNullable<z.ZodNumber>;
+    fuelEconomyKmPerL: z.ZodOptional<z.ZodNumber>;
+    fuelUsedL: z.ZodOptional<z.ZodNumber>;
 }, z.core.$strip>>;
 export type DailyTrips = z.infer<typeof dailyTripsSchema>;
 export type DailyTrip = DailyTrips[number];
@@ -25,8 +25,8 @@ export declare const fuelEconomySchema: z.ZodObject<{
     from: z.ZodISODate;
     to: z.ZodISODate;
     distanceKm: z.ZodNumber;
-    fuelUsedL: z.ZodNullable<z.ZodNumber>;
-    fuelEconomyKmPerL: z.ZodNullable<z.ZodNumber>;
+    fuelUsedL: z.ZodOptional<z.ZodNumber>;
+    fuelEconomyKmPerL: z.ZodOptional<z.ZodNumber>;
 }, z.core.$strip>;
 export type FuelEconomySummary = z.infer<typeof fuelEconomySchema>;
 export declare const lastTripSchema: z.ZodObject<{

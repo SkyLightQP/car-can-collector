@@ -64,7 +64,7 @@ export function registerReadOnlyTools(server: McpServer, deps: McpToolDeps): voi
     'get_daily_trips',
     {
       description:
-        'from 부터 to 까지(KST 날짜 YYYY-MM-DD, 최대 92일)의 일별 주행 요약을 조회한다. 거리(km), 평균/최고 속도(km/h), 주행 시간(분)을 돌려준다. 연비(km/L)와 사용 연료(L)는 계기판 평균연비 기반 추정치이며 계산할 수 없으면 null 이다.',
+        'from 부터 to 까지(KST 날짜 YYYY-MM-DD, 최대 92일)의 일별 주행 요약을 조회한다. 거리(km), 평균/최고 속도(km/h), 주행 시간(분)을 돌려준다. 연비(km/L)와 사용 연료(L)는 계기판 평균연비 기반 추정치이며 계산할 수 없으면 필드를 생략한다. 사용 연료는 연비를 계산할 수 있었던 구간의 값이라 distanceKm 와 기준 거리가 다를 수 있으니 연비는 fuelEconomyKmPerL 을 그대로 쓴다.',
       inputSchema: dailyTripsInputSchema,
       annotations: READ_ONLY,
     },
@@ -75,7 +75,7 @@ export function registerReadOnlyTools(server: McpServer, deps: McpToolDeps): voi
     'get_fuel_economy',
     {
       description:
-        'from 부터 to 까지(KST 날짜 YYYY-MM-DD, 최대 92일)의 합산 연비를 조회한다. 연비 계산에 쓰인 거리(km), 사용 연료(L), 연비(km/L)를 돌려준다. 계기판 평균연비 기반 추정치이며 계산할 수 없으면 null 이다.',
+        'from 부터 to 까지(KST 날짜 YYYY-MM-DD, 최대 92일)의 합산 연비를 조회한다. 연비 계산에 쓰인 거리(km), 사용 연료(L), 연비(km/L)를 돌려준다. 계기판 평균연비 기반 추정치이며 계산할 수 없으면 사용 연료와 연비 필드를 생략한다.',
       inputSchema: fuelEconomyInputSchema,
       annotations: READ_ONLY,
     },

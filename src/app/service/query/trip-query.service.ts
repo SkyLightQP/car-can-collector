@@ -21,8 +21,6 @@ import { KstDate } from '@app/domain/time/kst-date';
 import { DrivingStats } from '@app/domain/trip/driving-stats';
 import { type FuelEconomy, type FuelEconomySample, measureFuelEconomyByPeriod } from '@app/domain/trip/fuel-economy';
 
-const FUEL_ECONOMY_LOOKBACK_DAYS = 3;
-
 @Injectable()
 export class TripQueryService implements TripQueries {
   constructor(private readonly canRecordRepository: CanRecordRepository) {}
@@ -32,10 +30,7 @@ export class TripQueryService implements TripQueries {
     const lastDay = KstDate.from(to);
     const [rows, fuelSamples] = await Promise.all([
       this.canRecordRepository.aggregateDriving(firstDay.startsAt, lastDay.addDays(1).startsAt, 'day'),
-      this.canRecordRepository.findFuelEconomySamples(
-        firstDay.addDays(-FUEL_ECONOMY_LOOKBACK_DAYS).startsAt,
-        lastDay.addDays(1).startsAt
-      ),
+      this.canRecordRepository.findFuelEconomySamples(firstDay.startsAt, lastDay.addDays(1).startsAt),
     ]);
     const days = attachFuelEconomy(attachDrivingStats(firstDay.datesThrough(lastDay), rows), fuelSamples);
 
@@ -54,7 +49,7 @@ export class TripQueryService implements TripQueries {
     const firstDay = KstDate.from(from);
     const lastDay = KstDate.from(to);
     const samples = await this.canRecordRepository.findFuelEconomySamples(
-      firstDay.addDays(-FUEL_ECONOMY_LOOKBACK_DAYS).startsAt,
+      firstDay.startsAt,
       lastDay.addDays(1).startsAt
     );
     const [fuelEconomy] = measureFuelEconomyByPeriod(samples, [

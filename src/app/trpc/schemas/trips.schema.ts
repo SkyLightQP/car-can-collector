@@ -24,8 +24,8 @@ export const dailyTripsSchema = z.array(
     avgSpeedKph: z.number(),
     maxSpeedKph: z.number(),
     drivingMinutes: z.int(),
-    fuelEconomyKmPerL: z.number().nullable(),
-    fuelUsedL: z.number().nullable(),
+    fuelEconomyKmPerL: z.number().optional(),
+    fuelUsedL: z.number().optional(),
   })
 );
 export type DailyTrips = z.infer<typeof dailyTripsSchema>;
@@ -38,8 +38,8 @@ export const fuelEconomySchema = z.object({
   from: z.iso.date(),
   to: z.iso.date(),
   distanceKm: z.number(),
-  fuelUsedL: z.number().nullable(),
-  fuelEconomyKmPerL: z.number().nullable(),
+  fuelUsedL: z.number().optional(),
+  fuelEconomyKmPerL: z.number().optional(),
 });
 export type FuelEconomySummary = z.infer<typeof fuelEconomySchema>;
 

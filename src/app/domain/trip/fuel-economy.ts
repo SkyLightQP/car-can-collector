@@ -1,4 +1,7 @@
+import { roundTo } from '@app/domain/number/round-to';
+
 export interface FuelEconomySample {
+  deviceId: string;
   time: Date;
   odometerKm: number;
   avgKmPerL: number;
@@ -18,7 +21,15 @@ interface FuelEconomyIncrement extends FuelEconomyInput {
   time: Date;
 }
 
-const RESET_AVG_RATIO = 0.5;
+interface Epoch {
+  anchored: boolean;
+  samples: FuelEconomySample[];
+}
+
+export const RESET_AVG_RATIO = 0.5;
+
+const UNOBSERVED_DRIVING_GAP_MS = 4 * 60 * 60 * 1000;
+const UNOBSERVED_DRIVING_MIN_KM = 1;
 
 export class FuelEconomy {
   readonly #distanceKm: number;
@@ -33,27 +44,22 @@ export class FuelEconomy {
     return roundTo(this.#distanceKm, 1);
   }
 
-  get fuelUsedL(): number | null {
-    return this.#fuelUsedL > 0 ? roundTo(this.#fuelUsedL, 2) : null;
+  get fuelUsedL(): number | undefined {
+    return this.#fuelUsedL > 0 ? roundTo(this.#fuelUsedL, 2) : undefined;
   }
 
-  get kmPerL(): number | null {
-    if (this.#distanceKm <= 0 || this.#fuelUsedL <= 0) return null;
+  get kmPerL(): number | undefined {
+    if (this.#distanceKm <= 0 || this.#fuelUsedL <= 0) return undefined;
     return roundTo(this.#distanceKm / this.#fuelUsedL, 1);
   }
 
   static from(input: FuelEconomyInput): FuelEconomy {
     return new FuelEconomy(input);
   }
-
-  static empty(): FuelEconomy {
-    return new FuelEconomy({ distanceKm: 0, fuelUsedL: 0 });
-  }
 }
 
 export function measureFuelEconomyByPeriod(samples: FuelEconomySample[], periods: FuelEconomyPeriod[]): FuelEconomy[] {
-  const [, ...epochsAfterObservedReset] = splitAtResets(samples.filter(isMeasurable));
-  const increments = epochsAfterObservedReset.flatMap(toIncrements);
+  const increments = splitByDevice(samples.filter(isMeasurable)).flatMap(measureIncrementsOfDevice);
   return periods.map((period) => sumIncrementsWithin(period, increments));
 }
 
@@ -61,14 +67,36 @@ function isMeasurable(sample: FuelEconomySample): boolean {
   return sample.odometerKm > 0 && sample.avgKmPerL > 0;
 }
 
-function splitAtResets(samples: FuelEconomySample[]): FuelEconomySample[][] {
-  const epochs: FuelEconomySample[][] = [];
+function splitByDevice(samples: FuelEconomySample[]): FuelEconomySample[][] {
+  const deviceIds = [...new Set(samples.map(({ deviceId }) => deviceId))];
+  return deviceIds.map((deviceId) => samples.filter((sample) => sample.deviceId === deviceId));
+}
+
+function measureIncrementsOfDevice(samples: FuelEconomySample[]): FuelEconomyIncrement[] {
+  return splitIntoEpochs(samples)
+    .filter(({ anchored }) => anchored)
+    .flatMap(({ samples: epochSamples }) => toIncrements(epochSamples));
+}
+
+function splitIntoEpochs(samples: FuelEconomySample[]): Epoch[] {
+  const epochs: Epoch[] = [];
   samples.forEach((sample, index) => {
     const previous = samples[index - 1];
-    if (!previous || sample.avgKmPerL < previous.avgKmPerL * RESET_AVG_RATIO) epochs.push([]);
-    epochs[epochs.length - 1].push(sample);
+    if (!previous) epochs.push({ anchored: false, samples: [] });
+    else if (isClusterReset(previous, sample)) epochs.push({ anchored: true, samples: [] });
+    else if (hasUnobservedDriving(previous, sample)) epochs.push({ anchored: false, samples: [] });
+    epochs[epochs.length - 1].samples.push(sample);
   });
   return epochs;
+}
+
+function isClusterReset(previous: FuelEconomySample, sample: FuelEconomySample): boolean {
+  return sample.avgKmPerL < previous.avgKmPerL * RESET_AVG_RATIO;
+}
+
+function hasUnobservedDriving(previous: FuelEconomySample, sample: FuelEconomySample): boolean {
+  const gapMs = sample.time.getTime() - previous.time.getTime();
+  return gapMs >= UNOBSERVED_DRIVING_GAP_MS && sample.odometerKm - previous.odometerKm > UNOBSERVED_DRIVING_MIN_KM;
 }
 
 function toIncrements(epoch: FuelEconomySample[]): FuelEconomyIncrement[] {
@@ -92,9 +120,4 @@ function sumIncrementsWithin({ startsAt, endsAt }: FuelEconomyPeriod, increments
     distanceKm: within.reduce((total, { distanceKm }) => total + distanceKm, 0),
     fuelUsedL: within.reduce((total, { fuelUsedL }) => total + fuelUsedL, 0),
   });
-}
-
-function roundTo(value: number, fractionDigits: number): number {
-  const scale = 10 ** fractionDigits;
-  return Math.round(value * scale) / scale;
 }
