@@ -8,6 +8,10 @@ import {
   type DriveReplayInput,
   driveReplayInputSchema,
   driveReplaySchema,
+  type FuelEconomyInput,
+  fuelEconomyInputSchema,
+  fuelEconomySchema,
+  type FuelEconomySummary,
   type LastTrip,
   lastTripSchema,
   type WeeklyTrips,
@@ -21,6 +25,7 @@ export interface TripQueries {
   getLast(): Promise<LastTrip | null>;
   getWeekly(input: WeeklyTripsInput): Promise<WeeklyTrips>;
   getReplay(input: DriveReplayInput): Promise<DriveReplay>;
+  getFuelEconomy(input: FuelEconomyInput): Promise<FuelEconomySummary>;
 }
 
 export function createTripsRouter(queries: TripQueries) {
@@ -38,5 +43,9 @@ export function createTripsRouter(queries: TripQueries) {
       .input(driveReplayInputSchema)
       .output(driveReplaySchema)
       .query(({ input }) => queries.getReplay(input)),
+    fuelEconomy: protectedProcedure
+      .input(fuelEconomyInputSchema)
+      .output(fuelEconomySchema)
+      .query(({ input }) => queries.getFuelEconomy(input)),
   });
 }

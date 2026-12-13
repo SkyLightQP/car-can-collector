@@ -8,6 +8,8 @@ export type {
   DriveReplayInput,
   DriveReplayPoint,
   DriveReplaySession,
+  FuelEconomyInput,
+  FuelEconomySummary,
   LastTrip,
   WeeklyTrip,
   WeeklyTrips,

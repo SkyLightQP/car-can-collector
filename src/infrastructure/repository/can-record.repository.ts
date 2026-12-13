@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CanRecord } from '@app/domain/can/can-record';
+import type { FuelEconomySample } from '@app/domain/trip/fuel-economy';
 import { CanRecordEntity } from '@infrastructure/database/entities/can-record.entity';
 
 export interface DailyVoltageRow {
@@ -181,6 +182,33 @@ export class CanRecordRepository {
       WHERE engine_rpm > 0
         AND time >= $1
         AND time < $2
+      ORDER BY time
+      `,
+      [from, to]
+    );
+  }
+
+  async findFuelEconomySamples(from: Date, to: Date): Promise<FuelEconomySample[]> {
+    return this.repo.query<FuelEconomySample[]>(
+      `
+      WITH measured AS (
+        SELECT time,
+               odometer_km,
+               avg_fuel_economy_kmpl,
+               LAG(odometer_km) OVER (ORDER BY time)           AS previous_odometer_km,
+               LAG(avg_fuel_economy_kmpl) OVER (ORDER BY time) AS previous_avg_fuel_economy_kmpl
+        FROM can_record
+        WHERE time >= $1::timestamptz
+          AND time < $2::timestamptz
+          AND avg_fuel_economy_kmpl IS NOT NULL
+          AND odometer_km > 0
+      )
+      SELECT time,
+             odometer_km::float8           AS "odometerKm",
+             avg_fuel_economy_kmpl::float8 AS "avgKmPerL"
+      FROM measured
+      WHERE odometer_km IS DISTINCT FROM previous_odometer_km
+         OR avg_fuel_economy_kmpl IS DISTINCT FROM previous_avg_fuel_economy_kmpl
       ORDER BY time
       `,
       [from, to]

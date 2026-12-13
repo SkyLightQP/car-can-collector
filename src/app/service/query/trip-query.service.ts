@@ -11,12 +11,17 @@ import type {
   DailyTripsInput,
   DriveReplay,
   DriveReplayInput,
+  FuelEconomyInput,
+  FuelEconomySummary,
   LastTrip,
   WeeklyTrips,
   WeeklyTripsInput,
 } from '@app/trpc/schemas/trips.schema';
 import { KstDate } from '@app/domain/time/kst-date';
 import { DrivingStats } from '@app/domain/trip/driving-stats';
+import { type FuelEconomy, type FuelEconomySample, measureFuelEconomyByPeriod } from '@app/domain/trip/fuel-economy';
+
+const FUEL_ECONOMY_LOOKBACK_DAYS = 3;
 
 @Injectable()
 export class TripQueryService implements TripQueries {
@@ -25,15 +30,44 @@ export class TripQueryService implements TripQueries {
   async getDaily({ from, to }: DailyTripsInput): Promise<DailyTrips> {
     const firstDay = KstDate.from(from);
     const lastDay = KstDate.from(to);
-    const rows = await this.canRecordRepository.aggregateDriving(firstDay.startsAt, lastDay.addDays(1).startsAt, 'day');
+    const [rows, fuelSamples] = await Promise.all([
+      this.canRecordRepository.aggregateDriving(firstDay.startsAt, lastDay.addDays(1).startsAt, 'day'),
+      this.canRecordRepository.findFuelEconomySamples(
+        firstDay.addDays(-FUEL_ECONOMY_LOOKBACK_DAYS).startsAt,
+        lastDay.addDays(1).startsAt
+      ),
+    ]);
+    const days = attachFuelEconomy(attachDrivingStats(firstDay.datesThrough(lastDay), rows), fuelSamples);
 
-    return attachDrivingStats(firstDay.datesThrough(lastDay), rows).map(({ period, stats }) => ({
+    return days.map(({ period, stats, fuelEconomy }) => ({
       date: period.value,
       distanceKm: stats.distanceKm,
       avgSpeedKph: stats.avgSpeedKph,
       maxSpeedKph: stats.maxSpeedKph,
       drivingMinutes: stats.drivingMinutes,
+      fuelEconomyKmPerL: fuelEconomy.kmPerL,
+      fuelUsedL: fuelEconomy.fuelUsedL,
     }));
+  }
+
+  async getFuelEconomy({ from, to }: FuelEconomyInput): Promise<FuelEconomySummary> {
+    const firstDay = KstDate.from(from);
+    const lastDay = KstDate.from(to);
+    const samples = await this.canRecordRepository.findFuelEconomySamples(
+      firstDay.addDays(-FUEL_ECONOMY_LOOKBACK_DAYS).startsAt,
+      lastDay.addDays(1).startsAt
+    );
+    const [fuelEconomy] = measureFuelEconomyByPeriod(samples, [
+      { startsAt: firstDay.startsAt, endsAt: lastDay.addDays(1).startsAt },
+    ]);
+
+    return {
+      from,
+      to,
+      distanceKm: fuelEconomy.distanceKm,
+      fuelUsedL: fuelEconomy.fuelUsedL,
+      fuelEconomyKmPerL: fuelEconomy.kmPerL,
+    };
   }
 
   async getWeekly({ weeks }: WeeklyTripsInput): Promise<WeeklyTrips> {
@@ -82,6 +116,15 @@ function attachDrivingStats(periods: KstDate[], rows: DrivingBucketRow[]): { per
     const row = rowByBucket.get(period.value);
     return { period, stats: row ? DrivingStats.from(row) : DrivingStats.empty() };
   });
+}
+
+function attachFuelEconomy<T extends { period: KstDate }>(
+  items: T[],
+  samples: FuelEconomySample[]
+): (T & { fuelEconomy: FuelEconomy })[] {
+  const dayPeriods = items.map(({ period }) => ({ startsAt: period.startsAt, endsAt: period.addDays(1).startsAt }));
+  const fuelEconomies = measureFuelEconomyByPeriod(samples, dayPeriods);
+  return items.map((item, index) => ({ ...item, fuelEconomy: fuelEconomies[index] }));
 }
 
 function splitIntoReplaySessions(rows: DriverInputRow[]): DriveReplay {

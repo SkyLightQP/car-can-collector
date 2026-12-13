@@ -23,6 +23,7 @@ function createDeps() {
       getLast: jest.fn().mockResolvedValue(null),
       getWeekly: jest.fn().mockResolvedValue([]),
       getReplay: jest.fn().mockResolvedValue([]),
+      getFuelEconomy: jest.fn().mockResolvedValue(null),
     },
     maintenance: {
       getAlerts: jest.fn().mockResolvedValue([]),
