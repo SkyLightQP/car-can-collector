@@ -31,6 +31,10 @@ function brakePressureFrame(at: Date, pressureBar: number): CanRaw {
   return CanRaw.from(at, DEVICE_ID, 0x220, 8, data);
 }
 
+function clusterFrame(at: Date, bytes: number[]): CanRaw {
+  return CanRaw.from(at, DEVICE_ID, 0x50c, 8, Buffer.from(bytes));
+}
+
 function setup(latestRecords: CanRecord[] = []) {
   const repository = {
     findLatestPerDevice: jest.fn().mockResolvedValue(latestRecords),
@@ -81,6 +85,55 @@ describe('CanDecodeService', () => {
     expect(record.brakeActive).toBe(false);
   });
 
+  it('CLU13(0x50C)에서 평균연비(km/L)를 디코딩한다', () => {
+    const service = setup();
+
+    const [record] = service.decode([
+      clusterFrame(new Date('2026-10-01T00:00:00Z'), [0xc0, 0x1d, 0x00, 0x83, 0x06, 0x00, 0x00, 0x78]),
+    ]);
+
+    expect(record.avgFuelEconomyKmPerL).toBeCloseTo(11.9);
+  });
+
+  it('평균연비 raw 가 1023(미계산)이면 null 이다', () => {
+    const service = setup();
+
+    const [record] = service.decode([
+      clusterFrame(new Date('2026-10-01T00:00:00Z'), [0xc0, 0xff, 0x00, 0x83, 0x06, 0x00, 0x00, 0x78]),
+    ]);
+
+    expect(record.avgFuelEconomyKmPerL).toBeNull();
+  });
+
+  it('평균연비 raw 가 0 이면 null 이다', () => {
+    const service = setup();
+
+    const [record] = service.decode([
+      clusterFrame(new Date('2026-10-01T00:00:00Z'), [0x00, 0x00, 0x00, 0x83, 0x06, 0x00, 0x00, 0x78]),
+    ]);
+
+    expect(record.avgFuelEconomyKmPerL).toBeNull();
+  });
+
+  it('유효값 뒤에 무효값이 오면 null 로 덮는다', () => {
+    const service = setup();
+
+    const [record] = service.decode([
+      clusterFrame(new Date('2026-10-01T00:00:00Z'), [0xc0, 0x1d, 0x00, 0x83, 0x06, 0x00, 0x00, 0x78]),
+      clusterFrame(new Date('2026-10-01T00:00:01Z'), [0xc0, 0xff, 0x00, 0x83, 0x06, 0x00, 0x00, 0x78]),
+    ]);
+
+    expect(record.avgFuelEconomyKmPerL).toBeNull();
+  });
+
+  it('CLU13 프레임이 없으면 평균연비는 null 이다', () => {
+    const service = setup();
+
+    const [record] = service.decode([engineFrame(new Date('2026-10-01T00:00:00Z'), 800, 0)]);
+
+    expect(record.avgFuelEconomyKmPerL).toBeNull();
+  });
+
   it('직전 배치와 가까우면 느린 신호(odometer)를 이어서 쓴다', () => {
     const service = setup();
     service.decode([odometerFrame(new Date('2026-10-01T00:00:00Z'), 97001.9)]);
@@ -123,6 +176,7 @@ describe('CanDecodeService', () => {
       brakePressureBar: 0,
       brakeActive: false,
       batteryVoltageV: 14,
+      avgFuelEconomyKmPerL: 15.2,
     });
     const service = setup([stale]);
     await service.onModuleInit();
@@ -156,6 +210,7 @@ describe('CanDecodeService', () => {
       brakePressureBar: 0,
       brakeActive: false,
       batteryVoltageV: 14,
+      avgFuelEconomyKmPerL: 15.2,
     });
     const service = setup([recent]);
     await service.onModuleInit();
@@ -163,5 +218,6 @@ describe('CanDecodeService', () => {
     const [record] = service.decode([engineFrame(new Date('2026-10-01T00:01:00Z'), 800, 0)]);
 
     expect(record.odometerKm).toBeCloseTo(97001.9);
+    expect(record.avgFuelEconomyKmPerL).toBeCloseTo(15.2);
   });
 });

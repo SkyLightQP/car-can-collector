@@ -24,6 +24,7 @@ const recordInput: CanRecordInput = {
   brakePressureBar: 0,
   brakeActive: false,
   batteryVoltageV: 12.399999618530273,
+  avgFuelEconomyKmPerL: null,
 };
 
 function setup() {

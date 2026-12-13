@@ -20,6 +20,7 @@ export interface CanRecordInput {
   brakePressureBar: number;
   brakeActive: boolean;
   batteryVoltageV: number;
+  avgFuelEconomyKmPerL: number | null;
 }
 
 /**
@@ -51,6 +52,7 @@ export class CanRecord {
   readonly #brakeActive: boolean;
 
   readonly #batteryVoltageV: number; // 배터리 전압
+  readonly #avgFuelEconomyKmPerL: number | null;
 
   private constructor(input: CanRecordInput) {
     this.#timestamp = input.timestamp;
@@ -74,6 +76,7 @@ export class CanRecord {
     this.#brakePressureBar = input.brakePressureBar;
     this.#brakeActive = input.brakeActive;
     this.#batteryVoltageV = input.batteryVoltageV;
+    this.#avgFuelEconomyKmPerL = input.avgFuelEconomyKmPerL;
   }
 
   get timestamp(): Date {
@@ -158,6 +161,10 @@ export class CanRecord {
 
   get batteryVoltageV(): number {
     return this.#batteryVoltageV;
+  }
+
+  get avgFuelEconomyKmPerL(): number | null {
+    return this.#avgFuelEconomyKmPerL;
   }
 
   static from(input: CanRecordInput): CanRecord {

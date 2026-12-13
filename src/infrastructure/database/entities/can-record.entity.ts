@@ -66,6 +66,9 @@ export class CanRecordEntity {
   @Column({ type: 'real', name: 'battery_voltage_v' })
   batteryVoltageV: number;
 
+  @Column({ type: 'real', name: 'avg_fuel_economy_kmpl', nullable: true })
+  avgFuelEconomyKmPerL: number | null;
+
   static fromDomain(domain: CanRecord): CanRecordEntity {
     const entity = new CanRecordEntity();
     entity.timestamp = domain.timestamp;
@@ -89,6 +92,7 @@ export class CanRecordEntity {
     entity.brakePressureBar = domain.brakePressureBar;
     entity.brakeActive = domain.brakeActive;
     entity.batteryVoltageV = domain.batteryVoltageV;
+    entity.avgFuelEconomyKmPerL = domain.avgFuelEconomyKmPerL;
     return entity;
   }
 
@@ -115,6 +119,7 @@ export class CanRecordEntity {
       brakePressureBar: this.brakePressureBar,
       brakeActive: this.brakeActive,
       batteryVoltageV: this.batteryVoltageV,
+      avgFuelEconomyKmPerL: this.avgFuelEconomyKmPerL,
     });
   }
 }
