@@ -44,6 +44,22 @@ pnpm run migration:show
 Jest config lives inline in `package.json`: `rootDir` is `src`, tests must match `*.spec.ts`, and
 path aliases `@app/*` / `@infrastructure/*` are mapped for `ts-jest`.
 
+### ESP32 firmware (`esp32/esp32_can_logger/`)
+
+The sketch needs the `esp32:esp32` core 3.3.8 and the WiFiManager and NimBLE-Arduino 2.6.0 libraries. NimBLE does
+not fit the default 1.2MB app partition, so always build with `PartitionScheme=min_spiffs`. In the Arduino IDE, select
+**Tools > Partition Scheme > Minimal SPIFFS**. The first upload after a partition change must go over USB.
+
+```bash
+arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=min_spiffs esp32/esp32_can_logger
+arduino-cli upload -p <COM port> --fqbn esp32:esp32:esp32:PartitionScheme=min_spiffs esp32/esp32_can_logger
+```
+
+The firmware runs three tasks on core 1. `can_receive_task` (priority 5) receives every frame and passes it to
+`RaceChronoBle::forward()` first, then to `CollectorUploader::offer()`. `CollectorUploader` runs the HTTPS upload task
+(priority 1). `loop()` prints a `[STAT]` line every 10 seconds and enters light sleep after 30 seconds without CAN
+traffic, with Wi-Fi and BLE both off. `RaceChronoBle` implements the RaceChrono DIY BLE API (service `0x1FF8`).
+
 ## Architecture
 
 ### Data flow
