@@ -1,4 +1,5 @@
 #include "RaceChronoBle.h"
+#include <esp_timer.h>
 #include <string.h>
 
 #define RACECHRONO_DEVICE_NAME      "ESP32-CAN-LOGGER"
@@ -14,10 +15,42 @@
 #define BLE_CONN_INTERVAL_MAX  (15000 / 1250)
 #define BLE_CONN_TIMEOUT       (2000 / 10)
 
+#define BLE_STACK_TIMEOUT_MS  5000
+
+static esp_timer_handle_t s_ble_stack_watchdog = nullptr;
+
+static void restart_after_ble_stack_hang(void*) {
+    Serial.printf("[BLE] Stack did not respond within %dms, restarting\n", BLE_STACK_TIMEOUT_MS);
+    Serial.flush();
+    esp_restart();
+}
+
+static void arm_ble_stack_watchdog() {
+    if (s_ble_stack_watchdog == nullptr) {
+        esp_timer_create_args_t args = {};
+        args.callback = restart_after_ble_stack_hang;
+        args.name     = "ble_stack_watchdog";
+        esp_timer_create(&args, &s_ble_stack_watchdog);
+    }
+    esp_timer_start_once(s_ble_stack_watchdog, (uint64_t)BLE_STACK_TIMEOUT_MS * 1000);
+}
+
+static void disarm_ble_stack_watchdog() {
+    esp_timer_stop(s_ble_stack_watchdog);
+}
+
 void RaceChronoBle::begin() {
     denyAll();
 
-    NimBLEDevice::init(RACECHRONO_DEVICE_NAME);
+    arm_ble_stack_watchdog();
+    bool initialized = NimBLEDevice::init(RACECHRONO_DEVICE_NAME);
+    disarm_ble_stack_watchdog();
+    if (!initialized) {
+        Serial.println("[BLE] Init failed, restarting");
+        Serial.flush();
+        esp_restart();
+    }
+
     server_ = NimBLEDevice::createServer();
     server_->setCallbacks(this, false);
     server_->advertiseOnDisconnect(true);
@@ -39,7 +72,12 @@ void RaceChronoBle::begin() {
 void RaceChronoBle::end() {
     connected_ = false;
     denyAll();
-    NimBLEDevice::deinit(true);
+
+    arm_ble_stack_watchdog();
+    bool deinitialized = NimBLEDevice::deinit(true);
+    disarm_ble_stack_watchdog();
+    if (!deinitialized) Serial.println("[BLE] Deinit failed");
+
     server_   = nullptr;
     can_main_ = nullptr;
     Serial.println("[BLE] Stopped");
