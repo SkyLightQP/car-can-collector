@@ -73,7 +73,11 @@ void RaceChronoBle::end() {
     arm_ble_stack_watchdog();
     bool deinitialized = NimBLEDevice::deinit(true);
     disarm_ble_stack_watchdog();
-    if (!deinitialized) Serial.println("[BLE] Deinit failed");
+    if (!deinitialized) {
+        Serial.println("[BLE] Deinit failed, restarting");
+        Serial.flush();
+        esp_restart();
+    }
 
     connected_ = false;
     denyAll();

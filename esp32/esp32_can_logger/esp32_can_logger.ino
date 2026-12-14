@@ -59,10 +59,11 @@ static std::atomic<uint32_t> g_tracked_rx_total[STAT_TRACKED_COUNT];
 static StatSnapshot g_stat_previous;
 static uint32_t     g_last_stat_ms = 0;
 
-void stat_count_can_rx(uint16_t can_id) {
+void stat_count_can_rx(const twai_message_t& msg) {
     g_can_rx_total++;
+    if (msg.rtr || msg.extd) return;
     for (int i = 0; i < STAT_TRACKED_COUNT; i++) {
-        if (STAT_TRACKED_IDS[i] == can_id) g_tracked_rx_total[i]++;
+        if (STAT_TRACKED_IDS[i] == msg.identifier) g_tracked_rx_total[i]++;
     }
 }
 
@@ -126,12 +127,10 @@ CanFrame to_can_frame(const twai_message_t& msg, uint32_t now) {
     return frame;
 }
 
-void park_can_task() {
+bool park_can_task() {
     xSemaphoreTake(g_can_parked, 0);
     g_can_park_requested.store(true);
-    if (xSemaphoreTake(g_can_parked, pdMS_TO_TICKS(CAN_PARK_TIMEOUT_MS)) != pdTRUE) {
-        Serial.println("[SLEEP] CAN task did not park in time, continuing");
-    }
+    return xSemaphoreTake(g_can_parked, pdMS_TO_TICKS(CAN_PARK_TIMEOUT_MS)) == pdTRUE;
 }
 
 void unpark_can_task() {
@@ -157,7 +156,7 @@ void can_receive_task(void*) {
 
         uint32_t now = millis();
         g_last_can_ms.store(now);
-        stat_count_can_rx((uint16_t)msg.identifier);
+        stat_count_can_rx(msg);
         if (msg.rtr || msg.extd) continue;
 
         CanFrame frame = to_can_frame(msg, now);
@@ -166,18 +165,34 @@ void can_receive_task(void*) {
     }
 }
 
+bool can_active_within_idle_window() {
+    uint32_t last_can_ms = g_last_can_ms.load();
+    return millis() - last_can_ms < CAN_IDLE_SLEEP_MS;
+}
+
 void sleep_until_can_activity() {
     Serial.printf("[SLEEP] No CAN for %ds, entering light sleep\n", CAN_IDLE_SLEEP_MS / 1000);
 
     g_collector.pauseForSleep(COLLECTOR_PAUSE_TIMEOUT_MS);
-    uint32_t last_can_ms = g_last_can_ms.load();
-    if (millis() - last_can_ms < CAN_IDLE_SLEEP_MS) {
+    if (can_active_within_idle_window()) {
         Serial.println("[SLEEP] CAN came back while pausing, staying awake");
         g_collector.resumeAfterWake();
         return;
     }
 
-    park_can_task();
+    if (!park_can_task()) {
+        Serial.println("[SLEEP] CAN task did not park in time, staying awake");
+        unpark_can_task();
+        g_collector.resumeAfterWake();
+        return;
+    }
+    if (can_active_within_idle_window()) {
+        Serial.println("[SLEEP] CAN came back while parking, staying awake");
+        unpark_can_task();
+        g_collector.resumeAfterWake();
+        return;
+    }
+
     g_race_chrono.end();
     WiFi.mode(WIFI_OFF);
 
