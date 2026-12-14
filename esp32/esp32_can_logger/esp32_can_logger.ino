@@ -73,6 +73,8 @@
 // ── 페이로드 ────────────────────────────────────────────────
 #define PAYLOAD_FRAME_SIZE  13    // ts_offset(2) + can_id(2) + dlc(1) + data(8)
 
+#define STAT_INTERVAL_MS  10000
+
 // ═══════════════════════════════════════════════════════════
 //  구조체
 // ═══════════════════════════════════════════════════════════
@@ -153,6 +155,55 @@ bool slow_should_drop(uint16_t can_id, uint32_t now) {
     return false;
 }
 
+static const uint16_t STAT_TRACKED_IDS[] = { 0x316, 0x2B0, 0x220, 0x386, 0x4F1 };
+static const int      STAT_TRACKED_COUNT = sizeof(STAT_TRACKED_IDS) / sizeof(STAT_TRACKED_IDS[0]);
+
+typedef struct {
+    uint32_t can_rx;
+    uint32_t tracked_rx[STAT_TRACKED_COUNT];
+    uint32_t http_ok;
+    uint32_t http_fail;
+    uint32_t last_post_ms;
+} StatWindow;
+
+static StatWindow g_stat;
+static uint32_t   g_stat_rx_missed_total  = 0;
+static uint32_t   g_stat_rx_overrun_total = 0;
+
+void stat_count_can_rx(uint16_t can_id) {
+    g_stat.can_rx++;
+    for (int i = 0; i < STAT_TRACKED_COUNT; i++) {
+        if (STAT_TRACKED_IDS[i] == can_id) g_stat.tracked_rx[i]++;
+    }
+}
+
+uint32_t stat_counter_delta(uint32_t current, uint32_t previous) {
+    return current >= previous ? current - previous : current;
+}
+
+void stat_print_and_reset() {
+    twai_status_info_t twai_status;
+    uint32_t rx_missed  = 0;
+    uint32_t rx_overrun = 0;
+    if (twai_get_status_info(&twai_status) == ESP_OK) {
+        rx_missed  = stat_counter_delta(twai_status.rx_missed_count, g_stat_rx_missed_total);
+        rx_overrun = stat_counter_delta(twai_status.rx_overrun_count, g_stat_rx_overrun_total);
+        g_stat_rx_missed_total  = twai_status.rx_missed_count;
+        g_stat_rx_overrun_total = twai_status.rx_overrun_count;
+    }
+
+    Serial.printf("[STAT] can=%lu missed=%lu overrun=%lu ids=",
+                  g_stat.can_rx, rx_missed, rx_overrun);
+    for (int i = 0; i < STAT_TRACKED_COUNT; i++) {
+        Serial.printf("%s%03X:%lu", i == 0 ? "" : ",", STAT_TRACKED_IDS[i], g_stat.tracked_rx[i]);
+    }
+    Serial.printf(" http_ok=%lu http_fail=%lu post_ms=%lu heap=%lu min_heap=%lu\n",
+                  g_stat.http_ok, g_stat.http_fail, g_stat.last_post_ms,
+                  ESP.getFreeHeap(), ESP.getMinFreeHeap());
+
+    memset(&g_stat, 0, sizeof(g_stat));
+}
+
 // ═══════════════════════════════════════════════════════════
 //  링버퍼
 // ═══════════════════════════════════════════════════════════
@@ -227,20 +278,26 @@ void http_flush() {
     g_http.addHeader("X-Api-Key",      API_TOKEN);
     g_http.setTimeout(HTTP_TIMEOUT_MS);
 
+    uint32_t post_started_ms = millis();
     int code = g_http.POST(s_payload, offset);
+    uint32_t post_ms = millis() - post_started_ms;
     g_http.end();
+    g_stat.last_post_ms = post_ms;
 
     if (code == 401 || code == 403) {
         g_send_fail++;
-        Serial.printf("[HTTP] AUTH ERR code=%d - API_TOKEN 확인 필요\n", code);
+        g_stat.http_fail++;
+        Serial.printf("[HTTP] AUTH ERR code=%d ms=%lu - API_TOKEN 확인 필요\n", code, post_ms);
     } else if (code == 200 || code == 201 || code == 204) {
         g_send_ok++;
-        Serial.printf("[HTTP] OK  frames=%d bytes=%d code=%d (ok=%lu fail=%lu)\n",
-                      n, offset, code, g_send_ok, g_send_fail);
+        g_stat.http_ok++;
+        Serial.printf("[HTTP] OK  frames=%d bytes=%d code=%d ms=%lu (ok=%lu fail=%lu)\n",
+                      n, offset, code, post_ms, g_send_ok, g_send_fail);
     } else {
         g_send_fail++;
-        Serial.printf("[HTTP] ERR frames=%d code=%d (ok=%lu fail=%lu)\n",
-                      n, code, g_send_ok, g_send_fail);
+        g_stat.http_fail++;
+        Serial.printf("[HTTP] ERR frames=%d code=%d ms=%lu (ok=%lu fail=%lu)\n",
+                      n, code, post_ms, g_send_ok, g_send_fail);
     }
 }
 
@@ -251,6 +308,7 @@ void http_flush() {
 static uint32_t g_last_flush_ms = 0;
 static uint32_t g_last_wifi_ms  = 0;
 static uint32_t g_last_can_ms   = 0;
+static uint32_t g_last_stat_ms  = 0;
 static bool     g_wifi_ok       = false;
 
 void sleep_until_can_activity() {
@@ -285,6 +343,8 @@ void sleep_until_can_activity() {
     g_last_can_ms   = now;
     g_last_flush_ms = now;
     g_last_wifi_ms  = now;
+    g_last_stat_ms  = now;
+    memset(&g_stat, 0, sizeof(g_stat));
     Serial.println("[SLEEP] Woke up");
 }
 
@@ -341,7 +401,8 @@ void setup() {
         Serial.println("[WiFi] 연결 실패, loop에서 재연결 시도");
     }
 
-    g_last_can_ms = millis();
+    g_last_can_ms  = millis();
+    g_last_stat_ms = g_last_can_ms;
     Serial.println("[BOOT] Ready.");
 }
 
@@ -365,6 +426,7 @@ void loop() {
     twai_message_t msg;
     if (twai_receive(&msg, 0) == ESP_OK) {
         g_last_can_ms = now;
+        stat_count_can_rx((uint16_t)msg.identifier);
         if (!msg.rtr && filter_is_target(msg.identifier)) {
 
             // 느린 신호는 30초에 1번만 통과
@@ -398,6 +460,11 @@ void loop() {
             http_flush();
             g_last_flush_ms = now;
         }
+    }
+
+    if (now - g_last_stat_ms >= STAT_INTERVAL_MS) {
+        stat_print_and_reset();
+        g_last_stat_ms = now;
     }
 
     if (now - g_last_can_ms >= CAN_IDLE_SLEEP_MS) sleep_until_can_activity();
