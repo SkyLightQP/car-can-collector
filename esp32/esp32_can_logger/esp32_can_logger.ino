@@ -8,6 +8,7 @@
 #include "soc/rtc_cntl_reg.h"
 #include "CanFrame.h"
 #include "CollectorUploader.h"
+#include "RaceChronoBle.h"
 
 #define WIFI_AP_NAME            "ESP32-CAN-LOGGER"
 
@@ -24,6 +25,7 @@
 #define CAN_TASK_PRIORITY    5
 #define CAN_TASK_CORE        1
 #define CAN_RECEIVE_WAIT_MS  100
+#define CAN_PARK_TIMEOUT_MS  1000
 
 #define COLLECTOR_PAUSE_TIMEOUT_MS  10000
 
@@ -39,10 +41,16 @@ typedef struct {
     uint32_t       rx_missed;
     uint32_t       rx_overrun;
     CollectorStats collector;
+    RaceChronoStats race_chrono;
 } StatSnapshot;
 
 static WiFiManager       g_wm;
 static CollectorUploader g_collector;
+static RaceChronoBle     g_race_chrono;
+
+static TaskHandle_t      g_can_task   = nullptr;
+static SemaphoreHandle_t g_can_parked = nullptr;
+static std::atomic<bool> g_can_park_requested{false};
 
 static std::atomic<uint32_t> g_last_can_ms{0};
 static std::atomic<uint32_t> g_can_rx_total{0};
@@ -73,7 +81,8 @@ StatSnapshot stat_take_snapshot() {
         snapshot.rx_overrun = twai_status.rx_overrun_count;
     }
 
-    snapshot.collector = g_collector.stats();
+    snapshot.collector   = g_collector.stats();
+    snapshot.race_chrono = g_race_chrono.takeStats();
     return snapshot;
 }
 
@@ -89,6 +98,12 @@ void stat_print_window() {
         Serial.printf("%s%03X:%lu", i == 0 ? "" : ",", STAT_TRACKED_IDS[i],
                       stat_counter_delta(current.tracked_rx[i], previous.tracked_rx[i]));
     }
+    Serial.printf(" ble=%d allowed=%u notify_ok=%lu notify_fail=%lu notify_max_gap_ms=%lu",
+                  current.race_chrono.connected ? 1 : 0,
+                  current.race_chrono.allowed_ids,
+                  stat_counter_delta(current.race_chrono.notify_ok, previous.race_chrono.notify_ok),
+                  stat_counter_delta(current.race_chrono.notify_fail, previous.race_chrono.notify_fail),
+                  current.race_chrono.max_notify_gap_ms);
     Serial.printf(" http_ok=%lu http_fail=%lu post_ms=%lu queued=%lu dropped=%lu heap=%lu min_heap=%lu\n",
                   stat_counter_delta(current.collector.http_ok, previous.collector.http_ok),
                   stat_counter_delta(current.collector.http_fail, previous.collector.http_fail),
@@ -110,8 +125,26 @@ CanFrame to_can_frame(const twai_message_t& msg, uint32_t now) {
     return frame;
 }
 
+void park_can_task() {
+    g_can_park_requested.store(true);
+    if (xSemaphoreTake(g_can_parked, pdMS_TO_TICKS(CAN_PARK_TIMEOUT_MS)) != pdTRUE) {
+        Serial.println("[SLEEP] CAN task did not park in time, continuing");
+    }
+}
+
+void unpark_can_task() {
+    g_can_park_requested.store(false);
+    xTaskNotifyGive(g_can_task);
+}
+
 void can_receive_task(void*) {
     for (;;) {
+        if (g_can_park_requested.load()) {
+            xSemaphoreGive(g_can_parked);
+            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+            continue;
+        }
+
         twai_message_t msg;
         esp_err_t err = twai_receive(&msg, pdMS_TO_TICKS(CAN_RECEIVE_WAIT_MS));
         if (err == ESP_ERR_TIMEOUT) continue;
@@ -125,7 +158,9 @@ void can_receive_task(void*) {
         stat_count_can_rx((uint16_t)msg.identifier);
         if (msg.rtr || msg.extd) continue;
 
-        g_collector.offer(to_can_frame(msg, now));
+        CanFrame frame = to_can_frame(msg, now);
+        g_race_chrono.forward(frame);
+        g_collector.offer(frame);
     }
 }
 
@@ -133,6 +168,8 @@ void sleep_until_can_activity() {
     Serial.printf("[SLEEP] No CAN for %ds, entering light sleep\n", CAN_IDLE_SLEEP_MS / 1000);
 
     g_collector.pauseForSleep(COLLECTOR_PAUSE_TIMEOUT_MS);
+    park_can_task();
+    g_race_chrono.end();
     WiFi.mode(WIFI_OFF);
 
     esp_err_t err = twai_stop();
@@ -148,7 +185,9 @@ void sleep_until_can_activity() {
     err = twai_start();
     if (err != ESP_OK) Serial.printf("[CAN] twai_start failed: %s\n", esp_err_to_name(err));
 
+    g_race_chrono.begin();
     WiFi.begin();
+    unpark_can_task();
     g_collector.resumeAfterWake();
 
     uint32_t now = millis();
@@ -185,8 +224,9 @@ void start_can() {
     Serial.printf("[CAN] TWAI started @ 500kbps, rx_queue=%d\n", CAN_RX_QUEUE_LEN);
 
     g_last_can_ms.store(millis());
+    g_can_parked = xSemaphoreCreateBinary();
     xTaskCreatePinnedToCore(can_receive_task, "can_rx", CAN_TASK_STACK, nullptr,
-                            CAN_TASK_PRIORITY, nullptr, CAN_TASK_CORE);
+                            CAN_TASK_PRIORITY, &g_can_task, CAN_TASK_CORE);
 }
 
 void connect_wifi() {
@@ -207,6 +247,7 @@ void setup() {
 
     g_collector.begin();
     wait_for_wifi_reset_button();
+    g_race_chrono.begin();
     start_can();
     connect_wifi();
     g_collector.startUploadTask();
