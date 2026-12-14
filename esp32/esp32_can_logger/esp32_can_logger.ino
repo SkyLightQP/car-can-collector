@@ -21,7 +21,7 @@
 #define CAN_IDLE_SLEEP_MS  30000
 #define CAN_RX_QUEUE_LEN   256
 
-#define CAN_TASK_STACK       4096
+#define CAN_TASK_STACK       6144
 #define CAN_TASK_PRIORITY    5
 #define CAN_TASK_CORE        1
 #define CAN_RECEIVE_WAIT_MS  100
@@ -104,13 +104,14 @@ void stat_print_window() {
                   stat_counter_delta(current.race_chrono.notify_ok, previous.race_chrono.notify_ok),
                   stat_counter_delta(current.race_chrono.notify_fail, previous.race_chrono.notify_fail),
                   current.race_chrono.max_notify_gap_ms);
-    Serial.printf(" http_ok=%lu http_fail=%lu post_ms=%lu queued=%lu dropped=%lu heap=%lu min_heap=%lu\n",
+    Serial.printf(" http_ok=%lu http_fail=%lu post_ms=%lu queued=%lu dropped=%lu heap=%lu min_heap=%lu can_stack_free=%u\n",
                   stat_counter_delta(current.collector.http_ok, previous.collector.http_ok),
                   stat_counter_delta(current.collector.http_fail, previous.collector.http_fail),
                   current.collector.last_post_ms,
                   current.collector.queued_frames,
                   stat_counter_delta(current.collector.dropped_frames, previous.collector.dropped_frames),
-                  ESP.getFreeHeap(), ESP.getMinFreeHeap());
+                  ESP.getFreeHeap(), ESP.getMinFreeHeap(),
+                  g_can_task ? (unsigned)uxTaskGetStackHighWaterMark(g_can_task) : 0u);
 
     g_stat_previous = current;
 }

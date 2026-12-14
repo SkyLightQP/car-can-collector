@@ -105,6 +105,7 @@ void CollectorUploader::begin() {
     queue_  = xQueueCreate(COLLECTOR_QUEUE_SIZE, sizeof(CanFrame));
     events_ = xEventGroupCreate();
     s_tls.setInsecure();
+    s_tls.setHandshakeTimeout(HTTP_TIMEOUT_MS / 1000);
     s_http.setReuse(true);
 }
 
