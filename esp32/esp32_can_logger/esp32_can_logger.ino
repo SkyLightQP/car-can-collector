@@ -126,6 +126,7 @@ CanFrame to_can_frame(const twai_message_t& msg, uint32_t now) {
 }
 
 void park_can_task() {
+    xSemaphoreTake(g_can_parked, 0);
     g_can_park_requested.store(true);
     if (xSemaphoreTake(g_can_parked, pdMS_TO_TICKS(CAN_PARK_TIMEOUT_MS)) != pdTRUE) {
         Serial.println("[SLEEP] CAN task did not park in time, continuing");
@@ -168,6 +169,13 @@ void sleep_until_can_activity() {
     Serial.printf("[SLEEP] No CAN for %ds, entering light sleep\n", CAN_IDLE_SLEEP_MS / 1000);
 
     g_collector.pauseForSleep(COLLECTOR_PAUSE_TIMEOUT_MS);
+    uint32_t last_can_ms = g_last_can_ms.load();
+    if (millis() - last_can_ms < CAN_IDLE_SLEEP_MS) {
+        Serial.println("[SLEEP] CAN came back while pausing, staying awake");
+        g_collector.resumeAfterWake();
+        return;
+    }
+
     park_can_task();
     g_race_chrono.end();
     WiFi.mode(WIFI_OFF);
@@ -184,10 +192,10 @@ void sleep_until_can_activity() {
     gpio_wakeup_disable(CAN_RX_PIN);
     err = twai_start();
     if (err != ESP_OK) Serial.printf("[CAN] twai_start failed: %s\n", esp_err_to_name(err));
+    unpark_can_task();
 
     g_race_chrono.begin();
     WiFi.begin();
-    unpark_can_task();
     g_collector.resumeAfterWake();
 
     uint32_t now = millis();

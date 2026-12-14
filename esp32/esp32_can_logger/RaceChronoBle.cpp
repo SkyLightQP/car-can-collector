@@ -126,7 +126,7 @@ bool RaceChronoBle::claimNotifySlot(uint16_t can_id, uint32_t now) {
     portENTER_CRITICAL(&filter_lock_);
     PidFilter& filter = filters_[can_id];
     uint32_t elapsed = now - filter.last_notified_ms;
-    if (filter.allowed && (filter.interval_ms == 0 || elapsed > filter.interval_ms)) {
+    if (filter.allowed && elapsed >= filter.interval_ms) {
         due = true;
         bool fell_behind = elapsed > (uint32_t)filter.interval_ms * 6 / 5;
         filter.last_notified_ms = fell_behind ? now : filter.last_notified_ms + filter.interval_ms;

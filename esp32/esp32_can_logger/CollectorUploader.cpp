@@ -232,10 +232,14 @@ void CollectorUploader::flush() {
         offset += 8;
     }
 
+    bool reused_connection = s_tls.connected();
     int code = post(n, offset, base_ts);
-    if (code >= 0) return;
+    bool stale_connection = reused_connection
+        && code <= HTTPC_ERROR_SEND_HEADER_FAILED
+        && code >= HTTPC_ERROR_CONNECTION_LOST;
+    if (!stale_connection) return;
 
-    Serial.printf("[HTTP] connection error code=%d, retrying on a new connection\n", code);
+    Serial.printf("[HTTP] reused connection failed code=%d, retrying on a new connection\n", code);
     post(n, offset, base_ts);
 }
 
