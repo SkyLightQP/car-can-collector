@@ -29,9 +29,9 @@
 
 #define HTTP_TIMEOUT_MS  6000
 
-#define COLLECTOR_QUEUE_SIZE  1024
+#define COLLECTOR_QUEUE_SIZE  512
 #define FLUSH_INTERVAL_MS  10000  // 10초마다 플러시
-#define FLUSH_MIN_FRAMES    500   // 500프레임 이상이면 즉시 플러시
+#define FLUSH_MIN_FRAMES    256   // 256프레임 이상이면 즉시 플러시
 
 #define PAYLOAD_FRAME_SIZE  13    // ts_offset(2) + can_id(2) + dlc(1) + data(8)
 
@@ -95,7 +95,6 @@ static bool slow_should_drop(uint16_t can_id, uint32_t now) {
     return false;
 }
 
-static CanFrame s_pop_buf[COLLECTOR_QUEUE_SIZE];
 static uint8_t  s_payload[COLLECTOR_QUEUE_SIZE * PAYLOAD_FRAME_SIZE];
 
 static WiFiClientSecure s_tls;
@@ -209,29 +208,28 @@ bool CollectorUploader::isFlushDue(uint32_t now) const {
 }
 
 void CollectorUploader::flush() {
-    uint16_t n = 0;
-    while (n < COLLECTOR_QUEUE_SIZE && xQueueReceive(queue_, &s_pop_buf[n], 0) == pdTRUE) n++;
-    if (n == 0) return;
+    CanFrame frame;
+    if (xQueueReceive(queue_, &frame, 0) != pdTRUE) return;
 
-    uint32_t base_ts = s_pop_buf[0].ts_ms;
+    uint32_t base_ts = frame.ts_ms;
+    uint16_t n       = 0;
     int      offset  = 0;
 
-    for (uint16_t i = 0; i < n; i++) {
-        CanFrame *f = &s_pop_buf[i];
-
-        uint32_t diff   = f->ts_ms - base_ts;
+    do {
+        uint32_t diff   = frame.ts_ms - base_ts;
         uint16_t ts_off = (diff > 0xFFFF) ? 0xFFFF : (uint16_t)diff;
         s_payload[offset++] = ts_off & 0xFF;
         s_payload[offset++] = (ts_off >> 8) & 0xFF;
 
-        s_payload[offset++] = f->can_id & 0xFF;
-        s_payload[offset++] = (f->can_id >> 8) & 0xFF;
+        s_payload[offset++] = frame.can_id & 0xFF;
+        s_payload[offset++] = (frame.can_id >> 8) & 0xFF;
 
-        s_payload[offset++] = f->dlc;
+        s_payload[offset++] = frame.dlc;
 
-        memcpy(s_payload + offset, f->data, 8);
+        memcpy(s_payload + offset, frame.data, 8);
         offset += 8;
-    }
+        n++;
+    } while (n < COLLECTOR_QUEUE_SIZE && xQueueReceive(queue_, &frame, 0) == pdTRUE);
 
     bool reused_connection = s_tls.connected();
     int code = post(n, offset, base_ts);

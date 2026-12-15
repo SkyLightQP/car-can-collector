@@ -15,6 +15,7 @@
 // BOOT 버튼(GPIO0) 3초 누르면 저장된 WiFi 설정 초기화 후 AP 모드 재진입
 #define WIFI_RESET_PIN          0
 #define WIFI_RESET_HOLD_MS      3000
+#define WIFI_SAVED_CONNECT_TIMEOUT_MS  15000
 
 #define CAN_TX_PIN   GPIO_NUM_4
 #define CAN_RX_PIN   GPIO_NUM_5
@@ -254,6 +255,12 @@ void start_can() {
 }
 
 void connect_wifi() {
+    WiFi.begin();
+    if (WiFi.waitForConnectResult(WIFI_SAVED_CONNECT_TIMEOUT_MS) == WL_CONNECTED) {
+        Serial.printf("[WiFi] Connected IP=%s\n", WiFi.localIP().toString().c_str());
+        return;
+    }
+
     g_wm.setConnectTimeout(15);
     g_wm.setConfigPortalTimeout(120);
     if (g_wm.autoConnect(WIFI_AP_NAME)) {

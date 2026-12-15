@@ -6,6 +6,7 @@
 #include "CanFrame.h"
 
 #define CAN_STANDARD_ID_COUNT  2048
+#define RACECHRONO_MAX_PIDS    128
 
 typedef struct {
     bool     connected;
@@ -31,17 +32,22 @@ private:
     void recordNotify(bool sent, uint32_t now);
     void denyAll();
     void allowAll(uint16_t interval_ms);
-    void allowOne(uint16_t can_id, uint16_t interval_ms);
+    bool allowOne(uint16_t can_id, uint16_t interval_ms);
 
     struct PidFilter {
-        bool     allowed;
+        uint16_t can_id;
         uint16_t interval_ms;
         uint32_t last_notified_ms;
     };
 
-    PidFilter    filters_[CAN_STANDARD_ID_COUNT] = {};
-    uint16_t     allowed_count_ = 0;
-    portMUX_TYPE filter_lock_   = portMUX_INITIALIZER_UNLOCKED;
+    PidFilter* findFilter(uint16_t can_id);
+    PidFilter* addFilter(uint16_t can_id, uint16_t interval_ms);
+
+    PidFilter    filters_[RACECHRONO_MAX_PIDS] = {};
+    uint16_t     filter_count_          = 0;
+    bool         allow_all_             = false;
+    uint16_t     allow_all_interval_ms_ = 0;
+    portMUX_TYPE filter_lock_           = portMUX_INITIALIZER_UNLOCKED;
 
     NimBLEServer*         server_   = nullptr;
     NimBLECharacteristic* can_main_ = nullptr;

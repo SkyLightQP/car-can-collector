@@ -105,7 +105,7 @@ RaceChronoStats RaceChronoBle::takeStats() {
     RaceChronoStats stats;
     stats.connected = connected_.load();
     portENTER_CRITICAL(&filter_lock_);
-    stats.allowed_ids = allowed_count_;
+    stats.allowed_ids = allow_all_ ? CAN_STANDARD_ID_COUNT : filter_count_;
     portEXIT_CRITICAL(&filter_lock_);
     stats.notify_ok         = notify_ok_.load();
     stats.notify_fail       = notify_fail_.load();
@@ -153,7 +153,10 @@ void RaceChronoBle::onWrite(NimBLECharacteristic* characteristic, NimBLEConnInfo
             Serial.printf("[BLE] Filter ignored extended pid=0x%lX\n", pid);
             return;
         }
-        allowOne((uint16_t)pid, interval_ms);
+        if (!allowOne((uint16_t)pid, interval_ms)) {
+            Serial.printf("[BLE] Filter full, ignored pid=0x%03lX\n", pid);
+            return;
+        }
         Serial.printf("[BLE] Filter allow pid=0x%03lX interval=%u\n", pid, interval_ms);
         return;
     }
@@ -165,16 +168,33 @@ bool RaceChronoBle::claimNotifySlot(uint16_t can_id, uint32_t now) {
     bool due = false;
 
     portENTER_CRITICAL(&filter_lock_);
-    PidFilter& filter = filters_[can_id];
-    uint32_t elapsed = now - filter.last_notified_ms;
-    if (filter.allowed && elapsed >= filter.interval_ms) {
-        due = true;
-        bool fell_behind = elapsed > (uint32_t)filter.interval_ms * 6 / 5;
-        filter.last_notified_ms = fell_behind ? now : filter.last_notified_ms + filter.interval_ms;
+    PidFilter* filter = findFilter(can_id);
+    if (filter == nullptr && allow_all_) filter = addFilter(can_id, allow_all_interval_ms_);
+    if (filter != nullptr) {
+        uint32_t elapsed = now - filter->last_notified_ms;
+        if (elapsed >= filter->interval_ms) {
+            due = true;
+            bool fell_behind = elapsed > (uint32_t)filter->interval_ms * 6 / 5;
+            filter->last_notified_ms = fell_behind ? now : filter->last_notified_ms + filter->interval_ms;
+        }
     }
     portEXIT_CRITICAL(&filter_lock_);
 
     return due;
+}
+
+RaceChronoBle::PidFilter* RaceChronoBle::findFilter(uint16_t can_id) {
+    for (uint16_t i = 0; i < filter_count_; i++) {
+        if (filters_[i].can_id == can_id) return &filters_[i];
+    }
+    return nullptr;
+}
+
+RaceChronoBle::PidFilter* RaceChronoBle::addFilter(uint16_t can_id, uint16_t interval_ms) {
+    if (filter_count_ >= RACECHRONO_MAX_PIDS) return nullptr;
+    PidFilter* filter = &filters_[filter_count_++];
+    *filter = { can_id, interval_ms, 0 };
+    return filter;
 }
 
 void RaceChronoBle::recordNotify(bool sent, uint32_t now) {
@@ -195,23 +215,27 @@ void RaceChronoBle::recordNotify(bool sent, uint32_t now) {
 
 void RaceChronoBle::denyAll() {
     portENTER_CRITICAL(&filter_lock_);
-    memset(filters_, 0, sizeof(filters_));
-    allowed_count_ = 0;
+    filter_count_ = 0;
+    allow_all_    = false;
     portEXIT_CRITICAL(&filter_lock_);
 }
 
 void RaceChronoBle::allowAll(uint16_t interval_ms) {
     portENTER_CRITICAL(&filter_lock_);
-    for (int can_id = 0; can_id < CAN_STANDARD_ID_COUNT; can_id++) {
-        filters_[can_id] = { true, interval_ms, 0 };
-    }
-    allowed_count_ = CAN_STANDARD_ID_COUNT;
+    filter_count_          = 0;
+    allow_all_             = true;
+    allow_all_interval_ms_ = interval_ms;
     portEXIT_CRITICAL(&filter_lock_);
 }
 
-void RaceChronoBle::allowOne(uint16_t can_id, uint16_t interval_ms) {
+bool RaceChronoBle::allowOne(uint16_t can_id, uint16_t interval_ms) {
     portENTER_CRITICAL(&filter_lock_);
-    if (!filters_[can_id].allowed) allowed_count_++;
-    filters_[can_id] = { true, interval_ms, 0 };
+    PidFilter* filter = findFilter(can_id);
+    if (filter != nullptr) {
+        *filter = { can_id, interval_ms, 0 };
+    } else {
+        filter = addFilter(can_id, interval_ms);
+    }
     portEXIT_CRITICAL(&filter_lock_);
+    return filter != nullptr;
 }
