@@ -66,7 +66,7 @@ Copy `.env.example` to `.env` and fill in the values.
 | `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME` | PostgreSQL connection settings |
 | `BETTER_AUTH_SECRET` | Signing key for login tokens. A random string of at least 32 characters. The server does not start without it |
 | `BETTER_AUTH_URL` | Required. The public URL of the server (e.g. `https://collector.example.com`). Production must use https. If it is neither https nor `localhost`/a loopback IP, the server (including ESP32 collection) does not start |
-| `TRUSTED_ORIGINS` | Dashboard URLs allowed to request login. Separate multiple values with commas (e.g. `https://dash.example.com`) |
+| `TRUSTED_ORIGINS` | Origins allowed to request login. Separate multiple values with commas. List the dashboard URL (e.g. `https://dash.example.com`) and the mobile app origin `car-can-dashboard://` |
 | `DASHBOARD_URL` | Required. The dashboard URL that hosts the MCP OAuth login and consent pages (`/oauth/login`, `/oauth/consent`) (e.g. `https://dash.example.com`). The server (including ESP32 collection) does not start without it. Its origin must match the dashboard's `DASHBOARD_ORIGIN` and must also be listed in `TRUSTED_ORIGINS` |
 | `MCP_ALLOWED_CLIENT_HOSTS` | Optional. Hosts of MCP client metadata documents (CIMD) allowed to connect to `/mcp` over OAuth. Comma-separated. Defaults to `claude.ai,chatgpt.com` |
 | `PORT` | Optional. Server port. Defaults to 3000 |
