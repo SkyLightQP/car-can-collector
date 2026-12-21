@@ -17,13 +17,6 @@ export class SettingRepository {
   }
 
   async upsertAll(entries: SettingEntry[]): Promise<void> {
-    await this.repo.query(
-      `
-        INSERT INTO "setting" ("key", "value")
-        SELECT * FROM unnest($1::text[], $2::text[])
-        ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updated_at" = now()
-      `,
-      [entries.map(({ key }) => key), entries.map(({ value }) => value)]
-    );
+    await this.repo.upsert(entries, ['key']);
   }
 }
