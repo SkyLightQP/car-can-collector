@@ -1,5 +1,5 @@
 import { Column, Entity, PrimaryColumn, UpdateDateColumn } from 'typeorm';
-import type { SettingEntry } from '@app/domain/settings/vehicle-settings';
+import type { SettingEntry } from '@app/domain/settings/setting-entry';
 
 @Entity('setting')
 export class SettingEntity {

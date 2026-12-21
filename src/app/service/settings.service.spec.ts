@@ -1,4 +1,4 @@
-import type { SettingEntry } from '@app/domain/settings/vehicle-settings';
+import type { SettingEntry } from '@app/domain/settings/setting-entry';
 import type { SettingRepository } from '@infrastructure/repository/setting.repository';
 import { SettingsService } from './settings.service';
 

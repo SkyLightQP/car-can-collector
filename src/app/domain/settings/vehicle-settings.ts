@@ -1,12 +1,9 @@
+import type { SettingEntry } from '@app/domain/settings/setting-entry';
+
 export interface VehicleSettingsInput {
   model: string;
   plateNumber: string;
   recommendedTirePsi: number;
-}
-
-export interface SettingEntry {
-  key: string;
-  value: string;
 }
 
 export const VEHICLE_SETTING_FIELDS = {

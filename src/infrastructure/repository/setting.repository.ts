@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
-import type { SettingEntry } from '@app/domain/settings/vehicle-settings';
+import type { SettingEntry } from '@app/domain/settings/setting-entry';
 import { SettingEntity } from '@infrastructure/database/entities/setting.entity';
 
 @Injectable()
