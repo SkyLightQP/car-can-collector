@@ -1,7 +1,7 @@
 import { Column, Entity, PrimaryColumn, UpdateDateColumn } from 'typeorm';
 import type { SettingEntry } from '@app/domain/settings/vehicle-settings';
 
-@Entity('settings')
+@Entity('setting')
 export class SettingEntity {
   @PrimaryColumn({ type: 'text', name: 'key' })
   key: string;

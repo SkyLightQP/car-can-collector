@@ -1,5 +1,5 @@
 import type { SettingEntry } from '@app/domain/settings/vehicle-settings';
-import type { SettingsRepository } from '@infrastructure/repository/settings.repository';
+import type { SettingRepository } from '@infrastructure/repository/setting.repository';
 import { SettingsService } from './settings.service';
 
 const SEEDED_ROWS: SettingEntry[] = [
@@ -19,7 +19,7 @@ function setup(storedRows: SettingEntry[] = SEEDED_ROWS) {
       return Promise.resolve();
     }),
   };
-  const service = new SettingsService(repository as unknown as SettingsRepository);
+  const service = new SettingsService(repository as unknown as SettingRepository);
   return { service, repository, table };
 }
 

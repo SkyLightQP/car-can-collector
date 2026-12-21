@@ -5,7 +5,7 @@ import type { SettingEntry } from '@app/domain/settings/vehicle-settings';
 import { SettingEntity } from '@infrastructure/database/entities/setting.entity';
 
 @Injectable()
-export class SettingsRepository {
+export class SettingRepository {
   constructor(
     @InjectRepository(SettingEntity)
     private readonly repo: Repository<SettingEntity>
@@ -19,7 +19,7 @@ export class SettingsRepository {
   async upsertAll(entries: SettingEntry[]): Promise<void> {
     await this.repo.query(
       `
-        INSERT INTO "settings" ("key", "value")
+        INSERT INTO "setting" ("key", "value")
         SELECT * FROM unnest($1::text[], $2::text[])
         ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updated_at" = now()
       `,

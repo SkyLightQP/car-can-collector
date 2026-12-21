@@ -5,7 +5,7 @@ import { MaintenanceRecordRepository } from '@infrastructure/repository/maintena
 import { MaintenanceScheduleRepository } from '@infrastructure/repository/maintenance-schedule.repository';
 import { ApiKeyRepository } from '@infrastructure/repository/api-key.repository';
 import { OAuthConnectionRepository } from '@infrastructure/repository/oauth-connection.repository';
-import { SettingsRepository } from '@infrastructure/repository/settings.repository';
+import { SettingRepository } from '@infrastructure/repository/setting.repository';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ApiKeyEntity } from '@infrastructure/database/entities/api-key.entity';
 import { CanRawEntity } from '@infrastructure/database/entities/can-raw.entity';
@@ -32,7 +32,7 @@ import { SettingEntity } from '@infrastructure/database/entities/setting.entity'
     MaintenanceScheduleRepository,
     ApiKeyRepository,
     OAuthConnectionRepository,
-    SettingsRepository,
+    SettingRepository,
   ],
   exports: [
     CanRawRepository,
@@ -41,7 +41,7 @@ import { SettingEntity } from '@infrastructure/database/entities/setting.entity'
     MaintenanceScheduleRepository,
     ApiKeyRepository,
     OAuthConnectionRepository,
-    SettingsRepository,
+    SettingRepository,
   ],
 })
 export class RepositoryModule {}
