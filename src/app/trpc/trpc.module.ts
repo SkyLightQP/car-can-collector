@@ -5,6 +5,7 @@ import { TripQueryService } from '@app/service/query/trip-query.service';
 import { MaintenanceService } from '@app/service/maintenance.service';
 import { ApiKeyService } from '@app/service/api-key.service';
 import { OAuthConnectionService } from '@app/service/oauth-connection.service';
+import { SettingsService } from '@app/service/settings.service';
 import { createAppRouter } from './app.router';
 
 export const APP_ROUTER = Symbol('APP_ROUTER');
@@ -14,14 +15,22 @@ export const APP_ROUTER = Symbol('APP_ROUTER');
   providers: [
     {
       provide: APP_ROUTER,
-      inject: [VehicleQueryService, TripQueryService, MaintenanceService, ApiKeyService, OAuthConnectionService],
+      inject: [
+        VehicleQueryService,
+        TripQueryService,
+        MaintenanceService,
+        ApiKeyService,
+        OAuthConnectionService,
+        SettingsService,
+      ],
       useFactory: (
         vehicle: VehicleQueryService,
         trips: TripQueryService,
         maintenance: MaintenanceService,
         apiKeys: ApiKeyService,
-        oauthConnections: OAuthConnectionService
-      ) => createAppRouter({ vehicle, trips, maintenance, apiKeys, oauthConnections }),
+        oauthConnections: OAuthConnectionService,
+        settings: SettingsService
+      ) => createAppRouter({ vehicle, trips, maintenance, apiKeys, oauthConnections, settings }),
     },
   ],
   exports: [APP_ROUTER],

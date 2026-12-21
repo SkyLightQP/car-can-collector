@@ -1,0 +1,18 @@
+import { Column, Entity, PrimaryColumn, UpdateDateColumn } from 'typeorm';
+import type { SettingEntry } from '@app/domain/settings/setting-entry';
+
+@Entity('setting')
+export class SettingEntity {
+  @PrimaryColumn({ type: 'text', name: 'key' })
+  key: string;
+
+  @Column({ type: 'text', name: 'value' })
+  value: string;
+
+  @UpdateDateColumn({ type: 'timestamptz', name: 'updated_at' })
+  updatedAt: Date;
+
+  toDomain(): SettingEntry {
+    return { key: this.key, value: this.value };
+  }
+}

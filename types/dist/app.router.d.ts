@@ -1,6 +1,7 @@
 import { type ApiKeyOperations } from './routers/api-key.router';
 import { type MaintenanceOperations } from './routers/maintenance.router';
 import { type OAuthConnectionOperations } from './routers/oauth-connection.router';
+import { type SettingsOperations } from './routers/settings.router';
 import { type TripQueries } from './routers/trips.router';
 import { type VehicleQueries } from './routers/vehicle.router';
 export interface AppRouterDeps {
@@ -9,6 +10,7 @@ export interface AppRouterDeps {
     maintenance: MaintenanceOperations;
     apiKeys: ApiKeyOperations;
     oauthConnections: OAuthConnectionOperations;
+    settings: SettingsOperations;
 }
 export declare function createAppRouter(deps: AppRouterDeps): import("@trpc/server").TRPCBuiltRouter<{
     ctx: import("./trpc").Context;
@@ -324,6 +326,42 @@ export declare function createAppRouter(deps: AppRouterDeps): import("@trpc/serv
             };
             meta: object;
         }>;
+    }>>;
+    settings: import("@trpc/server").TRPCBuiltRouter<{
+        ctx: import("./trpc").Context;
+        meta: object;
+        errorShape: import("@trpc/server").TRPCDefaultErrorShape;
+        transformer: false;
+    }, import("@trpc/server").TRPCDecorateCreateRouterOptions<{
+        vehicle: import("@trpc/server").TRPCBuiltRouter<{
+            ctx: import("./trpc").Context;
+            meta: object;
+            errorShape: import("@trpc/server").TRPCDefaultErrorShape;
+            transformer: false;
+        }, import("@trpc/server").TRPCDecorateCreateRouterOptions<{
+            get: import("@trpc/server").TRPCQueryProcedure<{
+                input: void;
+                output: {
+                    model: string;
+                    plateNumber: string;
+                    recommendedTirePsi: number;
+                };
+                meta: object;
+            }>;
+            update: import("@trpc/server").TRPCMutationProcedure<{
+                input: {
+                    model: string;
+                    plateNumber: string;
+                    recommendedTirePsi: number;
+                };
+                output: {
+                    model: string;
+                    plateNumber: string;
+                    recommendedTirePsi: number;
+                };
+                meta: object;
+            }>;
+        }>>;
     }>>;
 }>>;
 export type AppRouter = ReturnType<typeof createAppRouter>;

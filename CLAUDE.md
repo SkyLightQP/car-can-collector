@@ -21,7 +21,7 @@ pnpm run start:prod     # run compiled dist/main.js
 # build
 pnpm run build          # nest build -> dist/
 pnpm run build:types    # tRPC AppRouter types -> types/dist (for car-can-dashboard, committed)
-pnpm run sync:types     # build:types, then copy types/dist to ../car-can-dashboard/app/types/collector
+pnpm run sync:types     # build:types, then copy types/dist to ../car-can-dashboard/packages/trpc/src
 
 # lint / format
 pnpm run lint           # eslint --fix over src,apps,libs,test
