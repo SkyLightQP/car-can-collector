@@ -2,7 +2,7 @@ import { cpSync, existsSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const source = resolve('types/dist');
-const target = resolve(process.env.DASHBOARD_TYPES_DIR ?? '../car-can-dashboard/app/types/collector');
+const target = resolve(process.env.DASHBOARD_TYPES_DIR ?? '../car-can-dashboard/packages/trpc/src');
 
 if (!existsSync(source)) {
   console.error(`${source} 가 없습니다. pnpm run build:types 를 먼저 실행하세요.`);
