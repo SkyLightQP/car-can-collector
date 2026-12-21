@@ -7,6 +7,7 @@ import { TripQueryService } from '@app/service/query/trip-query.service';
 import { MaintenanceService } from '@app/service/maintenance.service';
 import { ApiKeyService } from '@app/service/api-key.service';
 import { OAuthConnectionService } from '@app/service/oauth-connection.service';
+import { SettingsService } from '@app/service/settings.service';
 
 @Module({
   imports: [RepositoryModule],
@@ -18,6 +19,7 @@ import { OAuthConnectionService } from '@app/service/oauth-connection.service';
     MaintenanceService,
     ApiKeyService,
     OAuthConnectionService,
+    SettingsService,
   ],
   exports: [
     CanCollectorService,
@@ -27,6 +29,7 @@ import { OAuthConnectionService } from '@app/service/oauth-connection.service';
     MaintenanceService,
     ApiKeyService,
     OAuthConnectionService,
+    SettingsService,
   ],
 })
 export class ServiceModule {}
