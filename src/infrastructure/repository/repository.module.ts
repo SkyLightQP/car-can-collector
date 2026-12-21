@@ -5,12 +5,14 @@ import { MaintenanceRecordRepository } from '@infrastructure/repository/maintena
 import { MaintenanceScheduleRepository } from '@infrastructure/repository/maintenance-schedule.repository';
 import { ApiKeyRepository } from '@infrastructure/repository/api-key.repository';
 import { OAuthConnectionRepository } from '@infrastructure/repository/oauth-connection.repository';
+import { SettingsRepository } from '@infrastructure/repository/settings.repository';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ApiKeyEntity } from '@infrastructure/database/entities/api-key.entity';
 import { CanRawEntity } from '@infrastructure/database/entities/can-raw.entity';
 import { CanRecordEntity } from '@infrastructure/database/entities/can-record.entity';
 import { MaintenanceRecordEntity } from '@infrastructure/database/entities/maintenance-record.entity';
 import { MaintenanceScheduleEntity } from '@infrastructure/database/entities/maintenance-schedule.entity';
+import { SettingEntity } from '@infrastructure/database/entities/setting.entity';
 
 @Module({
   imports: [
@@ -20,6 +22,7 @@ import { MaintenanceScheduleEntity } from '@infrastructure/database/entities/mai
       MaintenanceRecordEntity,
       MaintenanceScheduleEntity,
       ApiKeyEntity,
+      SettingEntity,
     ]),
   ],
   providers: [
@@ -29,6 +32,7 @@ import { MaintenanceScheduleEntity } from '@infrastructure/database/entities/mai
     MaintenanceScheduleRepository,
     ApiKeyRepository,
     OAuthConnectionRepository,
+    SettingsRepository,
   ],
   exports: [
     CanRawRepository,
@@ -37,6 +41,7 @@ import { MaintenanceScheduleEntity } from '@infrastructure/database/entities/mai
     MaintenanceScheduleRepository,
     ApiKeyRepository,
     OAuthConnectionRepository,
+    SettingsRepository,
   ],
 })
 export class RepositoryModule {}
