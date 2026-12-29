@@ -8,6 +8,7 @@ import { createBetterAuthOptions, isAllowedClientMetadataUrl, readBetterAuthSett
 
 jest.mock('better-auth', () => ({ betterAuth: jest.fn() }));
 jest.mock('better-auth/plugins', () => ({ bearer: jest.fn(), jwt: jest.fn() }));
+jest.mock('better-auth/api', () => ({ createAuthMiddleware: jest.fn(), APIError: jest.fn() }));
 jest.mock('@better-auth/mcp', () => ({ mcp: jest.fn() }));
 jest.mock('@better-auth/cimd', () => ({ cimd: jest.fn() }));
 jest.mock('@better-auth/cimd/node', () => ({ fetchClientMetadataResource: jest.fn() }));
@@ -41,6 +42,7 @@ describe('readBetterAuthSettings', () => {
       dashboardUrl: 'http://localhost:5173',
       mcpResource: 'http://localhost:3000/mcp',
       allowedClientHosts: ['claude.ai', 'chatgpt.com'],
+      loginLockout: { maxFailedAttempts: 5, lockMinutes: 10 },
     });
   });
 
@@ -77,6 +79,12 @@ describe('readBetterAuthSettings', () => {
     const settings = settingsFrom({ ...REQUIRED_ENV, MCP_ALLOWED_CLIENT_HOSTS: ' claude.ai , example.org ,' });
 
     expect(settings.allowedClientHosts).toEqual(['claude.ai', 'example.org']);
+  });
+
+  it('LOGIN_MAX_FAILED_ATTEMPTS 와 LOGIN_LOCK_MINUTES 로 로그인 차단 기준을 바꾼다', () => {
+    const settings = settingsFrom({ ...REQUIRED_ENV, LOGIN_MAX_FAILED_ATTEMPTS: '3', LOGIN_LOCK_MINUTES: '0.5' });
+
+    expect(settings.loginLockout).toEqual({ maxFailedAttempts: 3, lockMinutes: 0.5 });
   });
 
   it('DASHBOARD_URL 이 없으면 기동 시점에 실패한다', () => {
