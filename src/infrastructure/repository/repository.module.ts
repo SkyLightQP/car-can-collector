@@ -5,6 +5,7 @@ import { MaintenanceRecordRepository } from '@infrastructure/repository/maintena
 import { MaintenanceScheduleRepository } from '@infrastructure/repository/maintenance-schedule.repository';
 import { ApiKeyRepository } from '@infrastructure/repository/api-key.repository';
 import { OAuthConnectionRepository } from '@infrastructure/repository/oauth-connection.repository';
+import { LoginAttemptRepository } from '@infrastructure/repository/login-attempt.repository';
 import { SettingRepository } from '@infrastructure/repository/setting.repository';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ApiKeyEntity } from '@infrastructure/database/entities/api-key.entity';
@@ -32,6 +33,7 @@ import { SettingEntity } from '@infrastructure/database/entities/setting.entity'
     MaintenanceScheduleRepository,
     ApiKeyRepository,
     OAuthConnectionRepository,
+    LoginAttemptRepository,
     SettingRepository,
   ],
   exports: [
@@ -41,6 +43,7 @@ import { SettingEntity } from '@infrastructure/database/entities/setting.entity'
     MaintenanceScheduleRepository,
     ApiKeyRepository,
     OAuthConnectionRepository,
+    LoginAttemptRepository,
     SettingRepository,
   ],
 })

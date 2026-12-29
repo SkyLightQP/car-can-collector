@@ -7,10 +7,14 @@ import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider';
 import { type BetterAuthOptions, type DBAdapterInstance, betterAuth } from 'better-auth';
 import { bearer, jwt } from 'better-auth/plugins';
 import type { Pool } from 'pg';
+import type { LoginLockoutPolicy } from '@app/domain/auth/login-lockout-policy';
+import { type LoginAttemptStore, loginLockout } from './login-lockout';
 import { jwksSchema, oauthProviderSchema } from './oauth-schema';
 
 const MIN_SECRET_LENGTH = 32;
 const DEFAULT_ALLOWED_CLIENT_HOSTS = ['claude.ai', 'chatgpt.com'];
+const DEFAULT_LOGIN_MAX_FAILED_ATTEMPTS = 5;
+const DEFAULT_LOGIN_LOCK_MINUTES = 10;
 const TRAILING_SLASHES = /\/+$/;
 const DISABLED_AUTH_PATHS = [
   '/token',
@@ -31,6 +35,7 @@ export interface BetterAuthSettings {
   dashboardUrl: string;
   mcpResource: string;
   allowedClientHosts: string[];
+  loginLockout: LoginLockoutPolicy;
 }
 
 function splitCommaSeparated(value: string): string[] {
@@ -56,7 +61,18 @@ export function readBetterAuthSettings(config: ConfigService): BetterAuthSetting
     ? splitCommaSeparated(configuredClientHosts)
     : DEFAULT_ALLOWED_CLIENT_HOSTS;
 
-  return { secret, baseURL, trustedOrigins, dashboardUrl, mcpResource, allowedClientHosts };
+  return {
+    secret,
+    baseURL,
+    trustedOrigins,
+    dashboardUrl,
+    mcpResource,
+    allowedClientHosts,
+    loginLockout: {
+      maxFailedAttempts: Number(config.get('LOGIN_MAX_FAILED_ATTEMPTS', DEFAULT_LOGIN_MAX_FAILED_ATTEMPTS)),
+      lockMinutes: Number(config.get('LOGIN_LOCK_MINUTES', DEFAULT_LOGIN_LOCK_MINUTES)),
+    },
+  };
 }
 
 export function isAllowedClientMetadataUrl(clientIdUrl: string, allowedHosts: readonly string[]): boolean {
@@ -146,8 +162,13 @@ export function createBetterAuthOptions(
   };
 }
 
-export function createBetterAuth(pool: Pool, settings: BetterAuthSettings) {
-  return betterAuth(createBetterAuthOptions(pool, settings));
+export function createBetterAuth(pool: Pool, settings: BetterAuthSettings, loginAttempts: LoginAttemptStore) {
+  const baseOptions = createBetterAuthOptions(pool, settings);
+  const options: BetterAuthOptions = {
+    ...baseOptions,
+    plugins: [...(baseOptions.plugins ?? []), loginLockout(loginAttempts, settings.loginLockout)],
+  };
+  return betterAuth(options);
 }
 
 export type BetterAuthInstance = ReturnType<typeof createBetterAuth>;
