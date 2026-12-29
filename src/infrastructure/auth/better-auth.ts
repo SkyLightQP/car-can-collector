@@ -7,7 +7,8 @@ import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider';
 import { type BetterAuthOptions, type DBAdapterInstance, betterAuth } from 'better-auth';
 import { bearer, jwt } from 'better-auth/plugins';
 import type { Pool } from 'pg';
-import { type LoginAttemptStore, type LoginLockoutPolicy, loginLockout } from './login-lockout';
+import type { LoginLockoutPolicy } from '@app/domain/auth/login-lockout-policy';
+import { type LoginAttemptStore, loginLockout } from './login-lockout';
 import { jwksSchema, oauthProviderSchema } from './oauth-schema';
 
 const MIN_SECRET_LENGTH = 32;
@@ -165,7 +166,7 @@ export function createBetterAuth(pool: Pool, settings: BetterAuthSettings, login
   const baseOptions = createBetterAuthOptions(pool, settings);
   const options: BetterAuthOptions = {
     ...baseOptions,
-    plugins: [loginLockout(loginAttempts, settings.loginLockout), ...(baseOptions.plugins ?? [])],
+    plugins: [...(baseOptions.plugins ?? []), loginLockout(loginAttempts, settings.loginLockout)],
   };
   return betterAuth(options);
 }

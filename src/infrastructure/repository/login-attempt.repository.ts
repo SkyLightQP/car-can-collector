@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import type { LoginAttemptStore, LoginLockoutPolicy } from '@infrastructure/auth/login-lockout';
+import type { LoginLockoutPolicy } from '@app/domain/auth/login-lockout-policy';
+
+const EXPIRED_DELETE_LIMIT = 100;
 
 @Injectable()
-export class LoginAttemptRepository implements LoginAttemptStore {
+export class LoginAttemptRepository {
   constructor(private readonly dataSource: DataSource) {}
 
   async startAttempt(email: string, { maxFailedAttempts, lockMinutes }: LoginLockoutPolicy): Promise<boolean> {
@@ -27,11 +29,18 @@ export class LoginAttemptRepository implements LoginAttemptStore {
   }
 
   async deleteExpired(): Promise<void> {
-    await this.dataSource.query(`
-      DELETE FROM "auth_login_attempt"
-      WHERE "email" IN (
-        SELECT "email" FROM "auth_login_attempt" WHERE "expires_at" <= now() FOR UPDATE SKIP LOCKED
-      )
-    `);
+    await this.dataSource.query(
+      `
+        DELETE FROM "auth_login_attempt"
+        WHERE "email" = ANY (ARRAY(
+          SELECT "email" FROM "auth_login_attempt"
+          WHERE "expires_at" <= now()
+          ORDER BY "expires_at"
+          LIMIT $1
+          FOR UPDATE SKIP LOCKED
+        ))
+      `,
+      [EXPIRED_DELETE_LIMIT]
+    );
   }
 }

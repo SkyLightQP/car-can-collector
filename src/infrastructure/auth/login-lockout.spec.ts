@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { type LoginAttemptStore, loginLockout } from './login-lockout';
 
 jest.mock('better-auth/api', () => ({
@@ -66,21 +67,42 @@ describe('loginLockout', () => {
     });
   });
 
-  it.each([undefined, 123, 'not-an-email'])('이메일 형식이 아닌 %s 는 세지 않는다', async (email) => {
+  it.each([undefined, 123, 'not-an-email', `${'a'.repeat(243)}@example.com`])(
+    '이메일로 쓸 수 없는 %s 는 세지 않는다',
+    async (email) => {
+      const { attempts, before } = createLockout();
+
+      await before.handler(signInWith(email));
+
+      expect(attempts.startAttempt).not.toHaveBeenCalled();
+    }
+  );
+
+  it('시도를 셀 때마다 만료된 기록을 정리한다', async () => {
     const { attempts, before } = createLockout();
 
-    await before.handler(signInWith(email));
+    await before.handler(signInWith('driver@example.com'));
 
-    expect(attempts.startAttempt).not.toHaveBeenCalled();
+    expect(attempts.deleteExpired).toHaveBeenCalledTimes(1);
   });
 
-  it('로그인에 성공하면 그 이메일의 기록과 만료된 기록을 지운다', async () => {
+  it('만료된 기록을 정리하지 못해도 로그인은 계속 진행하고 오류를 남긴다', async () => {
+    const logError = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    const { attempts, before } = createLockout();
+    attempts.deleteExpired.mockRejectedValue(new Error('정리 실패'));
+
+    await expect(before.handler(signInWith('driver@example.com'))).resolves.toBeUndefined();
+
+    expect(logError).toHaveBeenCalledTimes(1);
+    logError.mockRestore();
+  });
+
+  it('로그인에 성공하면 그 이메일의 기록을 지운다', async () => {
     const { attempts, after } = createLockout();
 
     await after.handler(signInWith('Driver@Example.com', { session: {} }));
 
     expect(attempts.clear).toHaveBeenCalledWith('driver@example.com');
-    expect(attempts.deleteExpired).toHaveBeenCalled();
   });
 
   it('로그인에 실패하면 기록을 남겨 둔다', async () => {

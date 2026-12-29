@@ -3,8 +3,14 @@ import { ConfigService } from '@nestjs/config';
 import { cimd } from '@better-auth/cimd';
 import { fetchClientMetadataResource } from '@better-auth/cimd/node';
 import { mcp } from '@better-auth/mcp';
+import { betterAuth } from 'better-auth';
 import type { Pool } from 'pg';
-import { createBetterAuthOptions, isAllowedClientMetadataUrl, readBetterAuthSettings } from './better-auth';
+import {
+  createBetterAuth,
+  createBetterAuthOptions,
+  isAllowedClientMetadataUrl,
+  readBetterAuthSettings,
+} from './better-auth';
 
 jest.mock('better-auth', () => ({ betterAuth: jest.fn() }));
 jest.mock('better-auth/plugins', () => ({ bearer: jest.fn(), jwt: jest.fn() }));
@@ -111,6 +117,18 @@ describe('isAllowedClientMetadataUrl', () => {
       expect(isAllowedClientMetadataUrl(clientIdUrl, allowedHosts)).toBe(false);
     }
   );
+});
+
+describe('createBetterAuth', () => {
+  it('OAuth 서명 오류를 로그인 실패로 세지 않도록 로그인 차단을 마지막 플러그인으로 둔다', () => {
+    const loginAttempts = { startAttempt: jest.fn(), clear: jest.fn(), deleteExpired: jest.fn() };
+
+    createBetterAuth({} as Pool, settingsFrom(REQUIRED_ENV), loginAttempts);
+
+    const plugins = jest.mocked(betterAuth).mock.lastCall![0].plugins!;
+    expect(plugins.length).toBeGreaterThan(1);
+    expect(plugins.at(-1)).toMatchObject({ id: 'login-lockout' });
+  });
 });
 
 describe('createBetterAuthOptions', () => {
