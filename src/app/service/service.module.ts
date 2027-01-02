@@ -8,6 +8,7 @@ import { MaintenanceService } from '@app/service/maintenance.service';
 import { ApiKeyService } from '@app/service/api-key.service';
 import { OAuthConnectionService } from '@app/service/oauth-connection.service';
 import { SettingsService } from '@app/service/settings.service';
+import { CanRawCleanupService } from '@app/service/can-raw-cleanup.service';
 
 @Module({
   imports: [RepositoryModule],
@@ -20,6 +21,7 @@ import { SettingsService } from '@app/service/settings.service';
     ApiKeyService,
     OAuthConnectionService,
     SettingsService,
+    CanRawCleanupService,
   ],
   exports: [
     CanCollectorService,
