@@ -6,6 +6,7 @@ import type { CanRawChunk } from '@app/domain/can/can-raw-chunk';
 import { CanRawEntity } from '@infrastructure/database/entities/can-raw.entity';
 
 const CLEANUP_LOCK_NAME = 'can_raw_cleanup';
+const LAST_RUN_DATE_KEY = 'can_raw_cleanup.last_run_date';
 
 @Injectable()
 export class CanRawRepository {
@@ -40,23 +41,37 @@ export class CanRawRepository {
     );
   }
 
-  async dropChunk({ rangeStart, rangeEnd }: CanRawChunk): Promise<void> {
-    await this.repo.manager.transaction(async (manager) => {
+  async dropChunk({ rangeStart, rangeEnd }: CanRawChunk): Promise<boolean> {
+    return this.repo.manager.transaction(async (manager) => {
       await manager.query(`SET LOCAL lock_timeout = '5s'`);
-      await manager.query(
+      const droppedChunks = await manager.query<unknown[]>(
         `SELECT drop_chunks('can_raw', older_than => $1::timestamptz, newer_than => $2::timestamptz)`,
         [rangeEnd, rangeStart]
       );
+      return droppedChunks.length > 0;
     });
   }
 
-  async runExclusively(work: () => Promise<void>): Promise<boolean> {
+  async runOncePerDay(work: () => Promise<void>): Promise<boolean> {
     return this.repo.manager.transaction(async (manager) => {
       const [{ acquired }] = await manager.query<[{ acquired: boolean }]>(
-        `SELECT pg_try_advisory_xact_lock(hashtext($1)) AS acquired`,
+        `SELECT pg_try_advisory_xact_lock(hashtext($1), 'can_raw'::regclass::oid::int) AS acquired`,
         [CLEANUP_LOCK_NAME]
       );
       if (!acquired) return false;
+
+      const startedRuns = await manager.query<{ key: string }[]>(
+        `
+          INSERT INTO "setting" AS last_run ("key", "value")
+          VALUES ($1, (now() AT TIME ZONE 'Asia/Seoul')::date::text)
+          ON CONFLICT ("key") DO UPDATE
+          SET "value" = EXCLUDED."value", "updated_at" = now()
+          WHERE last_run."value" < EXCLUDED."value"
+          RETURNING "key"
+        `,
+        [LAST_RUN_DATE_KEY]
+      );
+      if (startedRuns.length === 0) return false;
 
       await work();
       return true;

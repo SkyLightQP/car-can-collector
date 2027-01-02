@@ -6,6 +6,7 @@ import type { CanRawChunk } from '@app/domain/can/can-raw-chunk';
 import envDataSource from '@infrastructure/database/data-source';
 import { CanRawEntity } from '@infrastructure/database/entities/can-raw.entity';
 import { CreateCanRawHypertable1746382500000 } from '@infrastructure/database/migrations/1746382500000-CreateCanRawHypertable';
+import { CreateSettingTable1797811200000 } from '@infrastructure/database/migrations/1797811200000-CreateSettingTable';
 import { CanRawRepository } from '@infrastructure/repository/can-raw.repository';
 
 const RETENTION_DAYS = 90;
@@ -29,15 +30,20 @@ describe('CanRawRepository', () => {
     schema: TEST_SCHEMA,
     extra: { options: `-c search_path=${TEST_SCHEMA},public` },
     entities: [CanRawEntity],
-    migrations: [CreateCanRawHypertable1746382500000],
+    migrations: [CreateCanRawHypertable1746382500000, CreateSettingTable1797811200000],
   });
   const repository = new CanRawRepository(dataSource.getRepository(CanRawEntity));
 
-  async function assertCanRawIsTestTable(): Promise<void> {
-    const [{ schema }] = await dataSource.query<[{ schema: string }]>(
-      `SELECT relnamespace::regnamespace::text AS schema FROM pg_class WHERE oid = 'can_raw'::regclass`
+  async function assertTablesAreInTestSchema(): Promise<void> {
+    const tables = await dataSource.query<{ name: string; schema: string }[]>(
+      `
+        SELECT relname AS name, relnamespace::regnamespace::text AS schema
+        FROM pg_class WHERE oid IN ('can_raw'::regclass, 'setting'::regclass)
+      `
     );
-    if (schema !== TEST_SCHEMA) throw new Error(`can_raw 가 테스트 스키마가 아니라 ${schema} 에 있습니다`);
+    const outsideTable = tables.find(({ schema }) => schema !== TEST_SCHEMA);
+    if (outsideTable)
+      throw new Error(`${outsideTable.name} 이(가) 테스트 스키마가 아니라 ${outsideTable.schema} 에 있습니다`);
   }
 
   async function saveFrameOnDaysAgo(...days: number[]): Promise<void> {
@@ -77,7 +83,7 @@ describe('CanRawRepository', () => {
     await adminDataSource.query(`CREATE SCHEMA "${TEST_SCHEMA}"`);
     await dataSource.initialize();
     await dataSource.runMigrations();
-    await assertCanRawIsTestTable();
+    await assertTablesAreInTestSchema();
   });
 
   afterAll(async () => {
@@ -88,7 +94,7 @@ describe('CanRawRepository', () => {
   });
 
   beforeEach(async () => {
-    await dataSource.query(`TRUNCATE "${TEST_SCHEMA}"."can_raw"`);
+    await dataSource.query(`TRUNCATE "${TEST_SCHEMA}"."can_raw", "${TEST_SCHEMA}"."setting"`);
   });
 
   it('보존기간이 모두 지난 청크만 찾고 기준 시각이 걸친 청크는 제외한다', async () => {
@@ -115,9 +121,19 @@ describe('CanRawRepository', () => {
   it('청크를 지우면 그날 데이터만 사라지고 앞뒤 날짜는 남는다', async () => {
     await saveFrameOnDaysAgo(94, 93, 92);
 
-    await repository.dropChunk({ rangeStart: midnightDaysAgo(93), rangeEnd: midnightDaysAgo(92), sizeBytes: 0 });
+    const chunk = { rangeStart: midnightDaysAgo(93), rangeEnd: midnightDaysAgo(92), sizeBytes: 0 };
+
+    await expect(repository.dropChunk(chunk)).resolves.toBe(true);
 
     expect(await readStoredTimes()).toEqual([noonDaysAgo(94), noonDaysAgo(92)]);
+  });
+
+  it('이미 사라진 청크를 지우면 지우지 않았다고 알린다', async () => {
+    await saveFrameOnDaysAgo(93);
+    const [chunk] = await repository.findExpiredChunks(RETENTION_DAYS, 1);
+    await repository.dropChunk(chunk);
+
+    await expect(repository.dropChunk(chunk)).resolves.toBe(false);
   });
 
   it('잠긴 청크는 시간 초과로 실패하고 다른 청크는 지워지며 잠금이 풀리면 다시 지울 수 있다', async () => {
@@ -134,25 +150,34 @@ describe('CanRawRepository', () => {
     expect(await readStoredTimes()).toEqual([]);
   }, 20_000);
 
-  it('실행 중에 다른 곳에서 호출하면 작업하지 않고 끝난 뒤에는 다시 실행할 수 있다', async () => {
+  it('실행 중에 다른 곳에서 호출하면 기다리지 않고 작업도 하지 않는다', async () => {
     const overlappingWork = jest.fn(() => Promise.resolve());
-    const laterWork = jest.fn(() => Promise.resolve());
 
-    const acquired = await repository.runExclusively(async () => {
-      await expect(repository.runExclusively(overlappingWork)).resolves.toBe(false);
+    const executed = await repository.runOncePerDay(async () => {
+      await expect(repository.runOncePerDay(overlappingWork)).resolves.toBe(false);
     });
 
-    expect(acquired).toBe(true);
+    expect(executed).toBe(true);
     expect(overlappingWork).not.toHaveBeenCalled();
-    await expect(repository.runExclusively(laterWork)).resolves.toBe(true);
-    expect(laterWork).toHaveBeenCalledTimes(1);
   });
 
-  it('작업이 실패하면 오류를 그대로 던지고 잠금은 풀린다', async () => {
+  it('끝난 뒤 같은 날 다시 호출하면 작업하지 않고 날짜가 바뀌면 다시 실행한다', async () => {
+    const work = jest.fn(() => Promise.resolve());
+    await repository.runOncePerDay(work);
+
+    await expect(repository.runOncePerDay(work)).resolves.toBe(false);
+    expect(work).toHaveBeenCalledTimes(1);
+
+    await dataSource.query(`UPDATE "${TEST_SCHEMA}"."setting" SET "value" = ("value"::date - 1)::text`);
+    await expect(repository.runOncePerDay(work)).resolves.toBe(true);
+    expect(work).toHaveBeenCalledTimes(2);
+  });
+
+  it('작업이 실패하면 오류를 그대로 던지고 같은 날 다시 실행할 수 있다', async () => {
     const failure = new Error('작업 실패');
 
-    await expect(repository.runExclusively(() => Promise.reject(failure))).rejects.toBe(failure);
+    await expect(repository.runOncePerDay(() => Promise.reject(failure))).rejects.toBe(failure);
 
-    await expect(repository.runExclusively(() => Promise.resolve())).resolves.toBe(true);
+    await expect(repository.runOncePerDay(() => Promise.resolve())).resolves.toBe(true);
   });
 });

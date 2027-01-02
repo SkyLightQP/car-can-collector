@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import type { CanRawChunk } from '@app/domain/can/can-raw-chunk';
 import { CanRawRepository } from '@infrastructure/repository/can-raw.repository';
 
 const RETENTION_DAYS = 90;
@@ -18,8 +17,8 @@ export class CanRawCleanupService {
     this.logger.log(`can_raw cleanup started: retention=${RETENTION_DAYS}days, limit=${MAX_CHUNKS_PER_RUN}chunks`);
 
     try {
-      const acquired = await this.canRawRepository.runExclusively(() => this.dropExpiredChunks());
-      if (!acquired) this.logger.log('can_raw cleanup skipped: another instance is running it');
+      const executed = await this.canRawRepository.runOncePerDay(() => this.dropExpiredChunks());
+      if (!executed) this.logger.log('can_raw cleanup skipped: already running or done today');
     } catch (error) {
       const failure = error instanceof Error ? error : new Error(String(error));
       this.logger.error(`can_raw cleanup failed: ${failure.message}`, failure.stack);
@@ -29,36 +28,36 @@ export class CanRawCleanupService {
   private async dropExpiredChunks(): Promise<void> {
     const startedAt = Date.now();
     const expiredChunks = await this.canRawRepository.findExpiredChunks(RETENTION_DAYS, MAX_CHUNKS_PER_RUN);
-    const droppedChunks: CanRawChunk[] = [];
-    const failedChunks: CanRawChunk[] = [];
+    const droppedDates: string[] = [];
+    const failedDates: string[] = [];
+    let freedBytes = 0;
 
     for (const chunk of expiredChunks) {
+      const chunkDate = chunk.rangeStart.toISOString().slice(0, 10);
       try {
-        await this.canRawRepository.dropChunk(chunk);
-        droppedChunks.push(chunk);
+        const dropped = await this.canRawRepository.dropChunk(chunk);
+        if (!dropped) continue;
+
+        droppedDates.push(chunkDate);
+        freedBytes += chunk.sizeBytes;
       } catch (error) {
-        failedChunks.push(chunk);
+        failedDates.push(chunkDate);
         const failure = error instanceof Error ? error : new Error(String(error));
-        const chunkRange = `${chunk.rangeStart.toISOString()} ~ ${chunk.rangeEnd.toISOString()}`;
-        this.logger.error(`failed to drop can_raw chunk ${chunkRange}: ${failure.message}`, failure.stack);
+        this.logger.error(`failed to drop can_raw chunk ${chunkDate}: ${failure.message}`, failure.stack);
       }
     }
 
-    const freedMb = droppedChunks.reduce((total, { sizeBytes }) => total + sizeBytes, 0) / BYTES_PER_MB;
-    const droppedRange = droppedChunks.length
-      ? `${droppedChunks[0].rangeStart.toISOString()} ~ ${droppedChunks[droppedChunks.length - 1].rangeEnd.toISOString()}`
-      : 'none';
+    const alreadyGoneCount = expiredChunks.length - droppedDates.length - failedDates.length;
     const summary =
-      `can_raw cleanup finished: targets=${expiredChunks.length}, dropped=${droppedChunks.length}, ` +
-      `failed=${failedChunks.length}, freed=${freedMb.toFixed(1)}MB, range=${droppedRange}, ` +
-      `elapsed=${Date.now() - startedAt}ms`;
+      `can_raw cleanup finished: targets=${expiredChunks.length}, dropped=${droppedDates.length}, ` +
+      `alreadyGone=${alreadyGoneCount}, failed=${failedDates.length}, freed=${(freedBytes / BYTES_PER_MB).toFixed(1)}MB, ` +
+      `elapsed=${Date.now() - startedAt}ms, droppedDates=[${droppedDates.join(', ')}]`;
 
-    if (failedChunks.length === 0) {
-      this.logger.log(summary);
+    if (failedDates.length > 0) {
+      this.logger.warn(`${summary}, failedDates=[${failedDates.join(', ')}]`);
       return;
     }
 
-    const failedDates = failedChunks.map(({ rangeStart }) => rangeStart.toISOString().slice(0, 10)).join(', ');
-    this.logger.warn(`${summary}, failedDates=[${failedDates}]`);
+    this.logger.log(summary);
   }
 }

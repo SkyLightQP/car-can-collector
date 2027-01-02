@@ -12,18 +12,17 @@ function toChunk(date: string): CanRawChunk {
   return { rangeStart, rangeEnd: new Date(rangeStart.getTime() + 24 * 60 * 60 * 1000), sizeBytes: 1024 * 1024 };
 }
 
-function setup({ lockedElsewhere = false } = {}) {
+function setup({ alreadyRunToday = false } = {}) {
   const storedDates = new Set(EXPIRED_DATES);
   const repository = {
     findExpiredChunks: jest.fn((_retentionDays: number, limit: number) =>
       Promise.resolve([...storedDates].slice(0, limit).map(toChunk))
     ),
     dropChunk: jest.fn(({ rangeStart }: CanRawChunk) => {
-      storedDates.delete(rangeStart.toISOString().slice(0, 10));
-      return Promise.resolve();
+      return Promise.resolve(storedDates.delete(rangeStart.toISOString().slice(0, 10)));
     }),
-    runExclusively: jest.fn(async (work: () => Promise<void>) => {
-      if (lockedElsewhere) return false;
+    runOncePerDay: jest.fn(async (work: () => Promise<void>) => {
+      if (alreadyRunToday) return false;
       await work();
       return true;
     }),
@@ -33,11 +32,12 @@ function setup({ lockedElsewhere = false } = {}) {
 }
 
 describe('CanRawCleanupService', () => {
+  let logInfo: jest.SpyInstance;
   let logError: jest.SpyInstance;
   let logWarn: jest.SpyInstance;
 
   beforeEach(() => {
-    jest.spyOn(Logger.prototype, 'log').mockImplementation();
+    logInfo = jest.spyOn(Logger.prototype, 'log').mockImplementation();
     logWarn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
     logError = jest.spyOn(Logger.prototype, 'error').mockImplementation();
   });
@@ -70,8 +70,19 @@ describe('CanRawCleanupService', () => {
     expect(logWarn).toHaveBeenCalledWith(expect.stringContaining('2026-09-01'));
   });
 
-  it('다른 인스턴스가 실행 중이면 아무것도 지우지 않는다', async () => {
-    const { service, storedDates } = setup({ lockedElsewhere: true });
+  it('결과 로그에는 실제로 지운 날짜만 삭제한 날짜로 남긴다', async () => {
+    const { service, repository } = setup();
+    repository.dropChunk.mockImplementationOnce(() => Promise.resolve(false));
+
+    await service.cleanUp();
+
+    expect(logInfo).toHaveBeenLastCalledWith(expect.stringContaining('targets=3, dropped=2, alreadyGone=1, failed=0'));
+    expect(logInfo).toHaveBeenLastCalledWith(expect.stringContaining('droppedDates=[2026-09-02, 2026-09-03]'));
+    expect(logInfo).toHaveBeenLastCalledWith(expect.stringContaining('freed=2.0MB'));
+  });
+
+  it('오늘 이미 실행됐거나 실행 중이면 아무것도 지우지 않는다', async () => {
+    const { service, storedDates } = setup({ alreadyRunToday: true });
 
     await service.cleanUp();
 
